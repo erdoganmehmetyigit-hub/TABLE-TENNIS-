@@ -1,0 +1,2268 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Table Tennis">
+<meta name="theme-color" content="#06122a">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<title>Table Tennis</title>
+<meta name="claude:search" content="Table Tennis is a 3D mobile ping pong game in the style of Tennis Clash. Swipe to serve and hit, climb Demir to Radyant ranks against named opponents, set up a profile, and dress your player in a locker room. Turkish interface, masa tenisi oyunu.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Barlow+Condensed:ital,wght@0,700;1,800&display=swap">
+<style>
+/* Layout: full-screen 3D scene; lobby = chips + title + bottom sheet + tab bar; match = scoreboard over court. Single dark arena look. */
+:root{
+  color-scheme:dark;
+  --ink:#06122a; --panel:rgba(7,19,44,.93); --raise:#10275a; --line:rgba(160,195,255,.18);
+  --text:#f2f7ff; --muted:#9fb4dc; --ball:#ff9a1f; --cta:#ffd21f; --cta-ink:#2a1c00;
+  --you:#35d3ff; --them:#ff5a6a; --good:#4ee07a;
+  --disp:"Barlow Condensed","Arial Narrow","Helvetica Neue",sans-serif;
+  --body:"Barlow",-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(--text);font-family:var(--body);overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app{position:fixed;inset:0;overflow:hidden}
+canvas#gl,canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+canvas#cv{touch-action:none}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--you);outline-offset:2px}
+.layer{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none;padding-top:env(safe-area-inset-top,0px)}
+.layer>*{pointer-events:auto}
+.disp{font-family:var(--disp);font-style:italic;font-weight:800;text-transform:uppercase;letter-spacing:.01em}
+
+/* lobby */
+.top{display:flex;align-items:center;gap:8px;padding:10px 16px 0;pointer-events:none}
+.top>*{pointer-events:auto}
+.top .sp{flex:1;pointer-events:none}
+.chip{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:6px 12px 6px 8px;font-weight:700;font-variant-numeric:tabular-nums;font-size:15px;line-height:1.2}
+.coin{display:inline-block;width:17px;height:17px;flex:0 0 17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc414 55%,#b97e00);box-shadow:inset 0 0 0 2px #e09e00}
+.xp{display:block;width:42px;height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
+.xp i{display:block;height:100%;background:var(--you)}
+.iconbtn{width:36px;height:36px;flex:0 0 36px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:18px}
+.iconbtn svg{width:19px;height:19px;fill:none;stroke:var(--text);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.brand{text-align:center;margin:8px 16px 0;pointer-events:none!important}
+.brand h1{margin:0;font-size:clamp(38px,12.5vw,58px);line-height:.95;text-shadow:0 4px 0 #0a2f86,0 8px 18px rgba(0,0,0,.6)}
+.brand h1 b{color:var(--ball);font-weight:800}
+.grow{flex:1;min-height:0;pointer-events:none!important}
+.sheet{background:var(--panel);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:10px 0 10px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.sheet.room{height:45%}
+.sheet.me{height:58%}
+.sheet.up{flex:1;margin-top:8px}
+.pane{display:flex;flex-direction:column;gap:10px;min-height:0}
+.pane.scroll{overflow-y:auto;padding:0 16px 8px;-webkit-overflow-scrolling:touch;flex:1}
+.pane h2{margin:0;font-size:28px}
+.pane h3{margin:6px 0 0;font-size:21px}
+#rankedBox,#tourBox{display:flex;flex-direction:column;gap:10px}
+.seg{display:flex;background:var(--ink);border-radius:99px;padding:3px}
+.seg button{padding:4px 14px;border-radius:99px;font-weight:700}
+.seg button[aria-pressed="true"]{background:var(--you);color:var(--ink)}
+.seg.wide{margin:0 16px}
+.seg.wide button{flex:1;padding:6px 0}
+.rankcard{margin:0 16px;display:flex;align-items:center;gap:12px;background:var(--raise);border-radius:16px;padding:8px 14px 8px 8px}
+.rankcard .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.rankcard .nm{font-size:28px;line-height:1}
+.rankcard .d{font-size:13px;color:var(--muted);font-weight:700}
+.bar{height:8px;border-radius:4px;background:rgba(0,0,0,.4);overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#1d8fff,var(--you));border-radius:4px;transition:width 1s ease}
+.arenas{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 16px;scrollbar-width:none;min-width:0}
+.arenas::-webkit-scrollbar,.cats::-webkit-scrollbar{display:none}
+.arena{flex:0 0 78%;max-width:300px;scroll-snap-align:center;border-radius:16px;padding:9px 14px;border:2px solid var(--line);text-align:left;position:relative;overflow:hidden}
+.arena.sel{border-color:var(--cta)}
+.arena .nm{font-size:23px;line-height:1;display:block}
+.arena .op{font-size:13px;opacity:.85;display:block;margin-top:2px}
+.arena .row{display:flex;justify-content:space-between;margin-top:6px;font-size:13px;font-weight:700;gap:8px}
+.arena .lock{position:absolute;inset:0;background:rgba(3,9,22,.78);display:grid;place-items:center;font-weight:700;text-align:center;padding:8px}
+.opts{display:flex;gap:8px;padding:0 16px;align-items:center;justify-content:center;font-size:13px;color:var(--muted)}
+.cta{margin:0 16px;background:linear-gradient(#ffe567,var(--cta) 55%,#f5b400);color:var(--cta-ink);border-radius:16px;padding:9px 16px 11px;font-size:32px;line-height:1;box-shadow:0 5px 0 #9a6a00}
+.cta:active{transform:translateY(3px);box-shadow:0 2px 0 #9a6a00}
+.cta small{display:block;font:700 12px var(--body);font-style:normal;text-transform:none;letter-spacing:0;margin-top:2px}
+.cta[disabled]{filter:grayscale(.85);opacity:.7}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:#040d20;border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px))}
+.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border-radius:12px;font-size:12px;font-weight:700;color:var(--muted);position:relative}
+.tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs button[aria-pressed="true"]{color:var(--cta);background:var(--raise)}
+.tabs .dot{position:absolute;top:5px;left:calc(50% + 10px);width:9px;height:9px;border-radius:50%;background:var(--them)}
+
+/* locker room */
+.cats{display:flex;gap:6px;overflow-x:auto;padding:0 16px;scrollbar-width:none;flex:0 0 auto}
+.cats button,.chipb{flex:0 0 auto;padding:6px 12px;border-radius:99px;background:var(--raise);font-weight:700;font-size:13px}
+.cats button[aria-pressed="true"],.chipb[aria-pressed="true"]{background:var(--you);color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;overflow-y:auto;padding:2px 16px;align-content:start;flex:1;min-height:0}
+.it{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--raise);border:2px solid transparent;border-radius:14px;padding:8px 4px;text-align:center;min-width:0}
+.it .n{font-size:12.5px;font-weight:700;line-height:1.15}
+.it .s{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--you);font-weight:700}
+.it .d{font-size:10.5px;color:var(--muted);line-height:1.2}
+.it.on{border-color:var(--good)}
+.it.on .s{color:var(--good)}
+.it.lock{background:#0b1a3d}
+.it.lock .s{color:var(--muted)}
+.it.lock svg{opacity:.6}
+.it.try{border-color:var(--cta)}
+.it.try .s{color:var(--cta)}
+.it em{position:absolute;top:-2px;right:-2px;background:var(--them);color:#fff;font:800 10px var(--body);border-radius:6px;padding:1px 5px}
+.note{text-align:center;font-size:12px;color:var(--muted);padding:0 16px}
+
+/* upgrades + profile */
+.item{display:flex;align-items:center;gap:12px;background:var(--raise);border-radius:14px;padding:10px 12px}
+.item .info{flex:1;min-width:0}
+.item .t{font-weight:700;font-size:16px}
+.item .d,.idcard .d,.hist .d{font-size:12.5px;color:var(--muted);line-height:1.35}
+.pips{display:flex;gap:3px;margin-top:6px}
+.pips i{height:6px;flex:1;max-width:18px;border-radius:2px;background:rgba(255,255,255,.14)}
+.pips i.on{background:var(--you)}
+.buy{flex:0 0 auto;min-width:82px;background:var(--cta);color:var(--cta-ink);border-radius:11px;padding:8px 10px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;font-variant-numeric:tabular-nums}
+.buy[disabled]{background:#2b3f6d;color:var(--muted)}
+.idcard{display:flex;gap:10px;align-items:center}
+.idcard .info{min-width:0}
+.idcard .nm{font-size:30px;line-height:1}
+.fields{display:flex;gap:8px}
+.fields label{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
+.fields label.num{flex:0 0 84px}
+.fields input{width:100%;background:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:16px;-webkit-user-select:text;user-select:text}
+.pick{display:flex;gap:10px;align-items:flex-start}
+.pick>span{flex:0 0 66px;font-size:12px;font-weight:700;color:var(--muted);padding-top:7px}
+.pick>div{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.dotc{width:30px;height:30px;border-radius:50%;border:2px solid var(--line)}
+.dotc[aria-pressed="true"]{border:3px solid #fff;box-shadow:0 0 0 2px var(--you)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:0 16px}
+.stats.three{grid-template-columns:repeat(3,1fr)}
+.pane .stats{padding:0}
+.stats div{background:var(--raise);border-radius:12px;padding:8px 4px;text-align:center}
+.stats b{display:block;font-family:var(--disp);font-style:italic;font-size:26px;line-height:1.05;font-variant-numeric:tabular-nums}
+.stats span{font-size:11.5px;color:var(--muted)}
+.ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;text-align:center}
+.ladder div{display:flex;flex-direction:column;align-items:center;border-radius:10px;padding:4px 0;font-size:10.5px;font-weight:700;min-width:0}
+.ladder .cur{background:var(--raise);outline:2px solid var(--you)}
+.ladder .dim{opacity:.4}
+.hist{display:flex;flex-direction:column;gap:5px}
+.hist>div{display:grid;grid-template-columns:24px 1fr auto 82px;gap:8px;align-items:center;background:var(--raise);border-radius:10px;padding:6px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.hist b{font-family:var(--disp);font-size:17px}
+.hist .w b,.hist .w .rr{color:var(--good)}
+.hist .l b,.hist .l .rr{color:var(--them)}
+.hist .o{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+.hist .rr{text-align:right;font-weight:700;font-size:12px}
+
+/* match HUD */
+.score{display:flex;align-items:stretch;gap:8px;padding:8px 12px 0;pointer-events:none}
+.layer>.score,.layer>.meta,.layer>.hint{pointer-events:none}
+.side{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 10px 6px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center}
+.side .nm{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side .pt{font-size:34px;line-height:1;grid-row:span 2;grid-column:2;grid-row-start:1;font-variant-numeric:tabular-nums}
+.side.you .pt,.side.you .nm{color:var(--you)}
+.side.opp .pt,.side.opp .nm{color:var(--them)}
+.stam{height:5px;border-radius:3px;background:rgba(255,255,255,.13);overflow:hidden}
+.stam i{display:block;height:100%;width:100%;background:var(--good);border-radius:3px;transition:width .25s}
+.score .iconbtn{pointer-events:auto;align-self:center}
+.meta{text-align:center;font-size:12px;font-weight:700;color:var(--muted);margin-top:4px;text-shadow:0 1px 3px #000}
+.hint{margin:0 auto calc(14px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 32px);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:8px 16px;font-weight:700;font-size:14px;text-align:center}
+
+/* dialogs */
+.modal{position:absolute;inset:0;background:rgba(3,9,22,.66);display:grid;place-items:center;padding:16px;z-index:5}
+.box{width:100%;max-width:340px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 40px);overflow-y:auto;background:#0a1c42;border:1px solid var(--line);border-radius:22px;padding:16px 0 20px;display:flex;flex-direction:column;gap:11px;text-align:center}
+.box>*{flex:0 0 auto}
+.box h2{margin:0;font-size:38px;line-height:1}
+.box p{margin:0;padding:0 18px;color:var(--muted);font-size:14px;line-height:1.45}
+.ghost{margin:0 16px;padding:10px;border-radius:14px;background:var(--raise);font-weight:700}
+.how{margin:0;padding:0 16px;list-style:none;display:flex;flex-direction:column;gap:7px;text-align:left;font-size:14px}
+.how li{background:var(--raise);border-radius:12px;padding:8px 12px;line-height:1.35}
+.how b{color:var(--cta)}
+.spin{width:54px;height:54px;margin:6px auto 0;border-radius:50%;border:6px solid var(--raise);border-top-color:var(--you);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;padding:0 12px}
+.vs>div{display:flex;flex-direction:column;align-items:center;min-width:0}
+.vs b{font-size:22px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vs span{font-size:12px;color:var(--muted);font-weight:700}
+.vs i{font-size:28px;color:var(--cta)}
+.rankres{display:flex;flex-direction:column;align-items:center;gap:5px;padding:0 24px}
+.rankres .disp{font-size:26px}
+.rankres .bar{width:100%}
+.rankres span{font-weight:700;font-size:14px}
+.rankres strong{color:var(--cta)}
+.rankres strong.down{color:var(--them)}
+.pop{animation:pop .8s .35s both cubic-bezier(.2,1.8,.4,1)}
+@keyframes pop{from{transform:scale(.4)}to{transform:scale(1)}}
+.gain{margin:0 16px;background:var(--raise);border-radius:14px;padding:8px}
+.gain>span{font-size:20px;color:var(--cta)}
+.gain>div{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.gain>div>div{display:flex;flex-direction:column;align-items:center;font-size:12px;font-weight:700}
+.nogl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:var(--ink);z-index:9}
+@media (max-height:700px){
+  .brand h1{font-size:34px}
+  .arena .row{display:none}
+  .cta{font-size:27px}
+  .cta small{display:none}
+  .sheet.room{height:49%}
+  .sheet.me{height:62%}
+  .rankcard svg{width:60px;height:60px}
+}
+@media (prefers-reduced-motion:reduce){ .stam i,.bar i{transition:none} .pop{animation:none} }
+</style>
+
+</head>
+<body>
+<div id="app" lang="tr">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="cv" aria-label="Masa tenisi sahası. Vurmak için parmağını kaydır."></canvas>
+
+  <div class="layer" id="lobby">
+    <div class="top">
+      <button class="chip" id="meChip" aria-label="Profil">Sv <b id="lv">1</b><span class="xp"><i id="xpBar"></i></span></button>
+      <div class="chip"><span class="coin"></span><span id="coins">0</span></div>
+      <span class="sp"></span>
+      <button class="iconbtn" id="help" aria-label="Nasıl oynanır">?</button>
+      <button class="iconbtn" id="snd" aria-label="Ses aç veya kapat"></button>
+    </div>
+    <div class="brand" id="brand"><h1 class="disp" lang="en">Table <b>Tennis</b></h1></div>
+    <div class="grow" id="grow"></div>
+    <div class="sheet play" id="sheet">
+      <div class="pane" id="p-play">
+        <div class="seg wide" id="modeSeg"><button data-m="ranked">Dereceli</button><button data-m="tour">Turnuva</button></div>
+        <div id="rankedBox">
+          <div class="rankcard"><span id="rkBadge"></span><div class="info"><span class="nm disp" id="rkName"></span><div class="bar"><i id="rkBar"></i></div><span class="d" id="rkSub"></span></div></div>
+          <button class="cta disp" id="goRank">Dereceli maç<small id="goRankSub"></small></button>
+        </div>
+        <div id="tourBox">
+          <div class="arenas" id="arenas"></div>
+          <div class="opts"><span>Kupan: <b id="trophies">0</b></span><span>·</span><span>Sayı</span>
+            <div class="seg" id="seg"><button data-t="5">5</button><button data-t="7">7</button><button data-t="11">11</button></div>
+          </div>
+          <button class="cta disp" id="go">Turnuva maçı<small id="goSub"></small></button>
+        </div>
+      </div>
+      <div class="pane" id="p-room" style="flex:1" hidden>
+        <div class="cats" id="cats"></div>
+        <div class="grid" id="items"></div>
+        <div class="note" id="roomNote"></div>
+      </div>
+      <div class="pane scroll" id="p-up" hidden></div>
+      <div class="pane scroll" id="p-me" hidden></div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button data-p="play" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M7 4l12 8-12 8z"/></svg>Maç</button>
+      <button data-p="room" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 4 3 8l3 4 2-1v9h8v-9l2 1 3-4-6-4c-1 2.500-5 2.500-6 0z"/></svg>Soyunma<i class="dot" id="roomDot" hidden></i></button>
+      <button data-p="up" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></svg>Geliştir</button>
+      <button data-p="me" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/></svg>Profil</button>
+    </nav>
+  </div>
+
+  <div class="layer" id="hud" hidden>
+    <div class="score">
+      <div class="side you"><span class="nm disp" id="myName">Sen</span><span class="pt disp" id="s0">0</span><div class="stam"><i id="st0"></i></div></div>
+      <button class="iconbtn" id="pause" aria-label="Duraklat"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>
+      <div class="side opp"><span class="nm disp" id="oppName">Rakip</span><span class="pt disp" id="s1">0</span><div class="stam"><i id="st1"></i></div></div>
+    </div>
+    <div class="meta" id="meta"></div>
+    <div class="grow"></div>
+    <div class="hint" id="hint" hidden></div>
+  </div>
+
+  <div class="modal" id="modal" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
+  <div class="nogl" id="nogl" hidden>Bu cihazın tarayıcısı 3D grafikleri (WebGL 2) açamıyor. iPhone'da iOS 15 veya üstü gerekir.</div>
+</div>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const seeded = n => () => (n = (n * 16807) % 2147483647) / 2147483647;
+const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 2147483646; return h + 1; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const HW = 0.7625, HL = 1.37, TY = 0.76, NET = 0.1525, BR = 0.03, GRAV = 7.5, STEP = 1 / 240;
+
+const ARENAS = [
+  { name: 'Mahalle Salonu', boss: 'Efe', skill: .08, entry: 0, prize: 120, need: 0, floor: '#5a2c1e', court: '#74392a', table: '#14579c', wall: '#1d2a44', card: ['#9b5638', '#4e2718'] },
+  { name: 'Okul Turnuvası', boss: 'Zeynep', skill: .3, entry: 100, prize: 250, need: 25, floor: '#163d30', court: '#1f5743', table: '#1550a0', wall: '#14302e', card: ['#2f8564', '#123c30'] },
+  { name: 'Şehir Şampiyonası', boss: 'Kerem', skill: .52, entry: 250, prize: 600, need: 70, floor: '#5c1420', court: '#801f30', table: '#1642a8', wall: '#181b3e', card: ['#b23348', '#561522'] },
+  { name: 'Avrupa Arenası', boss: 'Lukas', skill: .74, entry: 600, prize: 1400, need: 140, floor: '#261c4e', court: '#37286e', table: '#0b6a7c', wall: '#140f30', card: ['#5b42ad', '#271a57'] },
+  { name: 'Dünya Finali', boss: 'Ren', skill: .95, entry: 1500, prize: 3500, need: 230, floor: '#0b1224', court: '#5e0f1b', table: '#103c94', wall: '#090c1c', card: ['#8a6a14', '#2b2006'] }
+];
+
+const SKILLS = [
+  { k: 'guc', t: 'Güç', d: 'Vuruşların ve smaçların daha hızlı gider.' },
+  { k: 'falso', t: 'Falso', d: 'Kavisli kaydırışta top daha çok döner.' },
+  { k: 'kontrol', t: 'Kontrol', d: 'Zamanlama kaçınca top daha az sapar.' },
+  { k: 'ceviklik', t: 'Çeviklik', d: 'Köşeye giden toplara daha hızlı yetişirsin.' },
+  { k: 'kondisyon', t: 'Kondisyon', d: 'Uzun rallilerde daha az yorulursun.' }
+];
+const COSTS = [100, 180, 300, 450, 650, 900, 1200, 1600, 2100, 2700];
+
+/* ---------- ranks ---------- */
+const TIERS = [
+  { n: 'Demir', c: '#a7adb5', d: '#4a4f57' }, { n: 'Bronz', c: '#d0936a', d: '#6b3f22' },
+  { n: 'Gümüş', c: '#eef2f7', d: '#7d899a' }, { n: 'Altın', c: '#ffdb5c', d: '#a86f00' },
+  { n: 'Platin', c: '#6ff0e4', d: '#0f6f74' }, { n: 'Elmas', c: '#e0a8ff', d: '#6a32b0' },
+  { n: 'Yücelik', c: '#6ff7ae', d: '#0c6e40' }, { n: 'Ölümsüzlük', c: '#ff6d7a', d: '#7a0c20' },
+  { n: 'Radyant', c: '#fff6b8', d: '#d99a1e' }
+];
+function rankOf(r) {
+  if (r == null) return { tier: -1, div: 0, rr: 0, name: 'Derecesiz' };
+  if (r >= 2400) return { tier: 8, div: 0, rr: r - 2400, name: 'Radyant' };
+  const tier = Math.floor(r / 300), div = Math.floor(r % 300 / 100) + 1;
+  return { tier, div, rr: r % 100, name: TIERS[tier].n + ' ' + div };
+}
+let badgeId = 0;
+function badge(rating, size) {
+  const k = rankOf(rating), id = 'bg' + (++badgeId);
+  if (k.tier < 0) return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-label="Derecesiz"><circle cx="50" cy="50" r="38" fill="#1a2c58" stroke="#7288b8" stroke-width="5" stroke-dasharray="10 7"/><text x="50" y="66" text-anchor="middle" font-size="46" font-weight="800" fill="#9fb4dc">?</text></svg>`;
+  const t = TIERS[k.tier];
+  let shape = '';
+  const f = `fill="url(#${id})" stroke="${t.d}" stroke-width="3" stroke-linejoin="round"`;
+  if (k.tier >= 8) {
+    let p = '';
+    for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283 - 1.571, r = i % 2 ? 27 : (i % 4 ? 40 : 49); p += (50 + Math.cos(a) * r).toFixed(1) + ',' + (50 + Math.sin(a) * r).toFixed(1) + ' '; }
+    shape = `<polygon points="${p}" ${f}/>`;
+  } else {
+    if (k.tier >= 6) shape += `<path d="M50 4 62 20 92 10 84 42 96 52 72 66 50 96 28 66 4 52 16 42 8 10 38 20Z" ${f}/>`;
+    else if (k.tier >= 3) shape += `<path d="M6 26 26 30 30 58 16 52ZM94 26 74 30 70 58 84 52Z" ${f}/>`;
+    if (k.tier < 6) shape += `<path d="M50 8 80 24 76 62 50 90 24 62 20 24Z" ${f}/>`;
+  }
+  const gem = `<path d="M50 26 66 46 50 68 34 46Z" fill="${t.c}" stroke="#fff" stroke-opacity=".8" stroke-width="2"/><path d="M50 26 58 46 50 68 34 46Z" fill="#fff" opacity=".28"/>`;
+  let pips = '';
+  for (let i = 0; i < k.div; i++) { const x = 50 + (i - (k.div - 1) / 2) * 13; pips += `<path d="M${x} 76 ${x + 5} 82 ${x} 88 ${x - 5} 82Z" fill="#fff" stroke="${t.d}" stroke-width="1.5"/>`; }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-label="${k.name}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${t.c}"/><stop offset=".55" stop-color="${t.d}"/><stop offset="1" stop-color="${t.c}"/></linearGradient></defs>${shape}${gem}${pips}</svg>`;
+}
+
+/* ---------- wardrobe ---------- */
+const CATS = [['shirt', 'Forma'], ['shorts', 'Şort'], ['shoes', 'Ayakkabı'], ['hat', 'Şapka'], ['glasses', 'Gözlük'], ['racket', 'Raket']];
+const I = (cat, id, n, c, unlock, extra) => Object.assign({ cat, id, n, c, unlock: unlock || null }, extra);
+const ITEMS = [
+  I('shirt', 'f_mavi', 'Mavi Klasik', '#1785e8'), I('shirt', 'f_beyaz', 'Beyaz', '#eef1f7', null, { c2: '#1785e8' }),
+  I('shirt', 'f_kirmizi', 'Kırmızı Ateş', '#e3283c', { lv: 2 }),
+  I('shirt', 'f_serit', 'Çizgili', '#f4f4f6', { lv: 5 }, { c2: '#12215a', pat: 'stripes' }),
+  I('shirt', 'f_alev', 'Alev', '#ffb11f', { lv: 11 }, { c2: '#d4122a', pat: 'fade' }),
+  I('shirt', 'f_siyah', 'Gece Siyahı', '#181a22', { coin: 300 }, { c2: '#ffd21f', pat: 'chevron' }),
+  I('shirt', 'f_nokta', 'Yıldız Tozu', '#152465', { coin: 800 }, { c2: '#7fd8ff', pat: 'dots' }),
+  I('shirt', 'f_milli', 'Ay Yıldız', '#d8101f', { coin: 1000 }, { c2: '#ffffff', pat: 'flag' }),
+  I('shirt', 'f_bronz', 'Bronz Zırh', '#b5754a', { tier: 1 }, { c2: '#4f2c17', pat: 'chevron' }),
+  I('shirt', 'f_mor', 'Gümüş Dalga', '#d9dee8', { tier: 2 }, { c2: '#6c4bd1', pat: 'wave' }),
+  I('shirt', 'f_altin', 'Ölümsüz', '#7b0b1d', { tier: 7 }, { c2: '#ffcc33', pat: 'wave' }),
+  I('shorts', 'k_lacivert', 'Lacivert', '#18223f'), I('shorts', 'k_siyah', 'Siyah', '#101116'),
+  I('shorts', 'k_beyaz', 'Beyaz', '#eceef4', { lv: 3 }), I('shorts', 'k_serit', 'Kırmızı Çizgi', '#14161f', { lv: 9 }, { c2: '#ff2e46' }),
+  I('shorts', 'k_yesil', 'Orman', '#14603c', { lv: 13 }, { c2: '#9dffb8' }),
+  I('shorts', 'k_kirmizi', 'Kırmızı', '#b81a2c', { coin: 200 }), I('shorts', 'k_altin', 'Elmas Şort', '#3b1d73', { tier: 5 }, { c2: '#e0a8ff' }),
+  I('shoes', 'a_sari', 'Sarı', '#ffd21f'), I('shoes', 'a_beyaz', 'Beyaz', '#f1f3f8'),
+  I('shoes', 'a_kirmizi', 'Kırmızı', '#e3283c', { lv: 4 }), I('shoes', 'a_neon', 'Neon Yeşil', '#7dff3a', { lv: 10 }),
+  I('shoes', 'a_siyah', 'Siyah', '#15161c', { coin: 250 }), I('shoes', 'a_altin', 'Yücelik', '#19c772', { tier: 6 }, { glow: .25 }),
+  I('hat', 'h_yok', 'Şapkasız', '#33477a', null, { type: 'none' }), I('hat', 'h_bant', 'Saç Bandı', '#f4f6fb', null, { type: 'band' }),
+  I('hat', 'h_kep', 'Lacivert Kep', '#1b2b6b', { lv: 6 }, { type: 'cap' }), I('hat', 'h_balikci', 'Balıkçı Şapka', '#d9c49a', { lv: 12 }, { type: 'bucket' }),
+  I('hat', 'h_bere', 'Bere', '#c32b55', { lv: 16 }, { type: 'beanie' }), I('hat', 'h_kkep', 'Kırmızı Kep', '#d01f30', { coin: 400 }, { type: 'cap' }),
+  I('hat', 'h_tac', 'Radyant Tacı', '#ffcf3a', { tier: 8 }, { type: 'crown' }),
+  I('glasses', 'g_yok', 'Gözlüksüz', '#33477a', null, { type: 'none' }),
+  I('glasses', 'g_normal', 'Siyah Çerçeve', '#14151a', { lv: 7 }, { type: 'normal' }),
+  I('glasses', 'g_gunes', 'Güneş Gözlüğü', '#0a0b10', { lv: 14 }, { type: 'sun' }),
+  I('glasses', 'g_neon', 'Neon Çerçeve', '#35f0ff', { lv: 20 }, { type: 'neon' }),
+  I('glasses', 'g_spor', 'Sporcu Vizörü', '#ff7a1f', { coin: 600 }, { type: 'visor' }),
+  I('glasses', 'g_altin', 'Platin Yuvarlak', '#d8f6ff', { tier: 4 }, { type: 'round' }),
+  I('racket', 'klasik', 'Klasik', '#d81526', null, { b: {}, d: 'Başlangıç raketi' }),
+  I('racket', 'kasirga', 'Kasırga', '#14a552', { lv: 8 }, { b: { falso: 3 }, d: '+3 Falso' }),
+  I('racket', 'zumrut', 'Zümrüt', '#08b9a0', { lv: 15 }, { b: { falso: 2, kondisyon: 3 }, d: '+2 Falso, +3 Kondisyon' }),
+  I('racket', 'simsek', 'Şimşek', '#1677f0', { coin: 500 }, { b: { guc: 2 }, d: '+2 Güç' }),
+  I('racket', 'usta', 'Usta', '#6b2ec0', { tier: 3 }, { b: { kontrol: 3, ceviklik: 1 }, d: '+3 Kontrol, +1 Çeviklik' }),
+  I('racket', 'altin', 'Altın', '#f2b01e', { coin: 5000 }, { b: { guc: 2, falso: 2, kontrol: 2, ceviklik: 2, kondisyon: 2 }, d: 'Her özelliğe +2' }),
+  I('racket', 'radyant', 'Radyant', '#ffef9a', { tier: 8 }, { b: { guc: 3, falso: 3, kontrol: 3, ceviklik: 3, kondisyon: 3 }, d: 'Her özelliğe +3', glow: .5 })
+];
+const item = id => ITEMS.find(x => x.id === id);
+
+const SKINS = ['#f7d3b8', '#ecb98f', '#d0976b', '#a56c46', '#714529'];
+const HAIRC = ['#1a1210', '#4a2c17', '#8a5a2b', '#d9a441', '#b3391f', '#8d929c', '#2e6bff', '#e648a0'];
+const HAIRS = [['short', 'Kısa'], ['spiky', 'Dik'], ['curly', 'Kıvırcık'], ['long', 'Uzun'], ['pony', 'At kuyruğu'], ['bun', 'Topuz'], ['bald', 'Sıfır']];
+
+/* ---------- opponents ---------- */
+const STYLE = { dengeli: 'Dengeli', atak: 'Atak', savunma: 'Savunmacı', falso: 'Falsocu', smac: 'Smaçör' };
+const NPCS = `Efe,Çaylak,m,dengeli|Zeynep,Kelebek,f,falso|Kerem,Duvar,m,savunma|Lukas,Makine,m,atak|Ren,Sensei,m,dengeli|Defne,Fırtına,f,atak|Emirhan,Balyoz,m,smac|Elif,Sabır Taşı,f,savunma|Yusuf,Çivi,m,smac|Asya,Rüzgar,f,atak|Baran,Kaya,m,savunma|Ecrin,Fırıldak,f,falso|Kaan,Yıldırım,m,atak|Nehir,Akıntı,f,falso|Arda,Smaç Kralı,m,smac|Mira,Hayalet,f,dengeli|Tuna,Kalkan,m,savunma|İpek,İpek Bilek,f,falso|Mert,Tank,m,smac|Lina,Kıvılcım,f,atak|Poyraz,Kasırga,m,falso|Ceren,Ninja,f,dengeli|Sofia,La Reina,f,atak|Mateo,El Toro,m,smac|Hana,Sakura,f,falso|Jin,Ejder,m,atak|Chloé,Zarif,f,savunma|Amara,Panter,f,smac|Diego,Loco,m,falso|Freya,Buz,f,savunma|Omar,Çöl Aslanı,m,dengeli|Yuki,Kar Tanesi,f,dengeli|Nikos,Titan,m,smac|Ayla,Ay Işığı,f,falso|Atlas,Dağ,m,savunma|Deniz,Dalga,m,dengeli|Selin,Keskin,f,atak|Umut,Son Nefes,m,savunma|Zehra,Kraliçe,f,dengeli|Alp,Kartal,m,atak`
+  .split('|').map(s => { const [name, title, g, style] = s.split(','); return { name, title, g, style }; });
+function npcLook(n) {
+  const r = seeded(hash(n.name)); r(); r();
+  const c = a => a[Math.floor(r() * a.length)];
+  const shirts = ITEMS.filter(x => x.cat === 'shirt' && x.id !== 'f_mavi');
+  return {
+    skin: c(SKINS.slice(0, 4)),
+    hair: n.g === 'f' ? c(['long', 'pony', 'bun', 'pony', 'curly']) : c(['short', 'spiky', 'curly', 'short', 'bald']),
+    hairColor: c(HAIRC.slice(0, 6)),
+    shirt: c(shirts), shorts: c(ITEMS.filter(x => x.cat === 'shorts')), shoes: c(ITEMS.filter(x => x.cat === 'shoes')),
+    hat: r() < .25 ? item(c(['h_bant', 'h_kep', 'h_kkep', 'h_balikci', 'h_bere'])) : item('h_yok'),
+    glasses: r() < .2 ? item(c(['g_normal', 'g_gunes', 'g_spor'])) : item('g_yok'),
+    racket: item(c(['klasik', 'klasik', 'simsek', 'kasirga', 'usta', 'zumrut'])),
+    name: n.name, num: 1 + Math.floor(r() * 98)
+  };
+}
+
+/* ---------- save ---------- */
+const KEY = 'table-tennis-v1';
+const save = {
+  coins: 300, trophies: 0, up: { guc: 0, falso: 0, kontrol: 0, ceviklik: 0, kondisyon: 0 }, racket: 'klasik', sound: true, target: 7, arena: 0, seen: false,
+  name: 'Oyuncu', num: 10, skin: '#ecb98f', hair: 'short', hairColor: '#4a2c17', hand: 'sag',
+  wear: { shirt: 'f_mavi', shorts: 'k_lacivert', shoes: 'a_sari', hat: 'h_bant', glasses: 'g_yok' },
+  owned: [], seenItems: [], level: 1, xp: 0, mode: 'ranked',
+  ranked: { rating: null, placed: 0, est: 600, peak: -1, streak: 0 },
+  stats: { m: 0, w: 0, rally: 0, aces: 0, smash: 0, perfect: 0 }, hist: [], recent: []
+};
+try {
+  const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (d) {
+    Object.assign(save, d, {
+      up: Object.assign({}, save.up, d.up), wear: Object.assign({}, save.wear, d.wear),
+      ranked: Object.assign({}, save.ranked, d.ranked), stats: Object.assign({}, save.stats, d.stats)
+    });
+    /* rackets bought in the first version */
+    for (const r of d.rackets || []) if (r !== 'klasik' && !save.owned.includes(r)) save.owned.push(r);
+    delete save.rackets;
+  }
+} catch (e) { }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { } }
+
+function owns(it) {
+  const u = it.unlock;
+  if (!u || save.owned.includes(it.id)) return true;
+  if (u.lv) return save.level >= u.lv;
+  if (u.tier != null) return save.ranked.peak >= u.tier;
+  return false;
+}
+const xpNeed = lv => 120 + (lv - 1) * 25;
+const racket = () => { const r = item(save.racket); return r && r.cat === 'racket' && owns(r) ? r : item('klasik'); };
+const stat = k => save.up[k] + (racket().b[k] || 0);
+function myLook(tryOn) {
+  const w = Object.assign({ racket: racket().id }, save.wear);
+  if (tryOn) w[tryOn.cat] = tryOn.id;
+  const L = { skin: save.skin, hair: save.hair, hairColor: save.hairColor, name: save.name, num: save.num };
+  for (const k in w) L[k] = item(w[k]) || ITEMS.find(x => x.cat === k);
+  return L;
+}
+/* ---------- small WebGL2 renderer: lit, shadowed, textured ---------- */
+const glc = $('gl');
+const gl = glc.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+if (!gl) { $('nogl').hidden = false; throw new Error('WebGL2 yok'); }
+glc.addEventListener('webglcontextlost', e => { e.preventDefault(); });
+glc.addEventListener('webglcontextrestored', () => location.reload());
+
+const VS = `#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aUV; layout(location=3) in vec3 aCol;
+uniform mat4 uVP,uM,uLight; uniform mat3 uN; uniform float uWave,uTime;
+out vec3 vW,vN,vC; out vec2 vUV; out vec4 vL;
+void main(){
+  vec4 w=uM*vec4(aPos,1.);
+  if(uWave>0.) w.y+=uWave*max(0.,sin(uTime*10.+aUV.x*40.));
+  vW=w.xyz; vN=uN*aNor; vUV=aUV; vC=aCol;
+  vL=uLight*vec4(w.xyz+normalize(vN)*.014,1.);
+  gl_Position=uVP*w;
+}`;
+const FS = `#version 300 es
+precision highp float; precision highp sampler2DShadow;
+in vec3 vW,vN,vC; in vec2 vUV; in vec4 vL;
+uniform vec3 uColor,uEye,uL,uFocus;
+uniform float uSpec,uShine,uEmis,uAlpha,uTexOn,uVC,uUnlit,uPool,uTexel;
+uniform sampler2D uTex; uniform sampler2DShadow uShadow;
+out vec4 o;
+float shadow(){
+  vec3 p=vL.xyz/vL.w*.5+.5;
+  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.) return 1.;
+  p.z-=.0009; float s=0.;
+  for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) s+=texture(uShadow,vec3(p.xy+vec2(i,j)*uTexel*1.25,p.z));
+  return s/9.;
+}
+void main(){
+  vec3 base=uColor; float a=uAlpha;
+  if(uTexOn>.5){ vec4 t=texture(uTex,vUV); base*=t.rgb; a*=t.a; }
+  if(uVC>.5) base*=vC;
+  if(a<.01) discard;
+  if(uUnlit>.5){ o=vec4(base,a); return; }
+  base=pow(base,vec3(2.2));
+  vec3 n=normalize(vN), v=normalize(uEye-vW), h=normalize(uL+v);
+  float sh=shadow();
+  float d=max(dot(n,uL),0.)*sh;
+  float fill=max(dot(n,vec3(-.66,.33,-.67)),0.);
+  float back=max(dot(n,vec3(.48,.48,.73)),0.);
+  vec3 amb=mix(vec3(.13,.11,.12),vec3(.36,.40,.52),n.y*.5+.5);
+  float pool=mix(1.,mix(.34,1.,smoothstep(7.2,2.0,length((vW.xz-uFocus.xz)*vec2(1.,.8)))),uPool);
+  vec3 col=base*(amb+vec3(1.,.94,.84)*d*1.18+vec3(.4,.52,.85)*fill*.4+vec3(.6,.62,.8)*back*.22)*pool;
+  col+=vec3(1.,.96,.9)*pow(max(dot(n,h),0.),uShine)*uSpec*sh*pool;
+  float rim=pow(1.-max(dot(n,v),0.),3.);
+  col+=vec3(.35,.52,1.)*rim*(.05+uSpec*.2)*pool;
+  col+=base*uEmis;
+  col*=1.02;
+  col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
+  o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),a);
+}`;
+const DVS = `#version 300 es
+layout(location=0) in vec3 aPos; uniform mat4 uLight,uM; void main(){ gl_Position=uLight*uM*vec4(aPos,1.); }`;
+const DFS = `#version 300 es
+precision mediump float; void main(){}`;
+
+function program(v, f) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+    const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
+  return { p, u };
+}
+const mainP = program(VS, FS), depthP = program(DVS, DFS);
+
+const SS = 1536;
+const shadowTex = gl.createTexture(), shadowFB = gl.createFramebuffer();
+gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SS, SS, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB);
+gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
+gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+/* ---------- vectors & matrices ---------- */
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const mad = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vlen = a => Math.hypot(a[0], a[1], a[2]);
+const norm = a => { const l = vlen(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const UP = [0, 1, 0], XA = [1, 0, 0], ZA = [0, 0, 1];
+
+const pool = []; let pooled = 0;
+function mat(X, Y, Z, T) {
+  const m = pool[pooled] || (pool[pooled] = new Float32Array(16)); pooled++;
+  m[0] = X[0]; m[1] = X[1]; m[2] = X[2]; m[3] = 0; m[4] = Y[0]; m[5] = Y[1]; m[6] = Y[2]; m[7] = 0;
+  m[8] = Z[0]; m[9] = Z[1]; m[10] = Z[2]; m[11] = 0; m[12] = T[0]; m[13] = T[1]; m[14] = T[2]; m[15] = 1;
+  return m;
+}
+const at = (x, y, z, sx = 1, sy = 1, sz = 1) => mat([sx, 0, 0], [0, sy, 0], [0, 0, sz], [x, y, z]);
+const frameAt = (p, R, U, F, sx, sy, sz) => mat(mul(R, sx), mul(U, sy), mul(F, sz), p);
+function bone(a, b, r) {
+  const Y = sub(b, a), d = norm(Y);
+  let X = cross(Math.abs(d[2]) > .9 ? XA : ZA, d); X = norm(X);
+  const Z = cross(X, d);
+  return mat(mul(X, r), Y, mul(Z, r), a);
+}
+
+/* ---------- geometry ---------- */
+gl.vertexAttrib3f(3, 1, 1, 1);
+function upload(g) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const buf = (loc, data, n) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0); };
+  buf(0, g.p, 3); buf(1, g.n, 3); buf(2, g.u, 2); if (g.c) buf(3, g.c, 3);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(g.i), gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return { vao, count: g.i.length };
+}
+const raw = () => ({ p: [], n: [], u: [], i: [] });
+function grid(g, nx, ny, start) {
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const a = start + y * (nx + 1) + x, b = a + 1, c = a + nx + 1, d = c + 1;
+    g.i.push(a, b, c, b, d, c);
+  }
+}
+function sphereRaw(ws, hs, t0 = 0, tl = Math.PI) {
+  const g = raw();
+  for (let y = 0; y <= hs; y++) {
+    const th = t0 + y / hs * tl;
+    for (let x = 0; x <= ws; x++) {
+      const ph = x / ws * Math.PI * 2, p = [Math.sin(th) * Math.sin(ph), Math.cos(th), Math.sin(th) * Math.cos(ph)];
+      g.p.push(...p); g.n.push(...p); g.u.push(x / ws, y / hs);
+    }
+  }
+  grid(g, ws, hs, 0); return g;
+}
+/* unit cylinder along +y, radius 1 at y=0 and k at y=1 */
+function cylRaw(k, seg, caps = true) {
+  const g = raw();
+  for (let y = 0; y <= 1; y++) for (let x = 0; x <= seg; x++) {
+    const ph = x / seg * Math.PI * 2, r = y ? k : 1, s = Math.sin(ph), c = Math.cos(ph);
+    g.p.push(s * r, y, c * r); g.n.push(...norm([s, 1 - k, c])); g.u.push(x / seg, 1 - y);
+  }
+  grid(g, seg, 1, 0);
+  if (caps) for (const [y, r, ny] of [[0, 1, -1], [1, k, 1]]) {
+    const s0 = g.p.length / 3;
+    g.p.push(0, y, 0); g.n.push(0, ny, 0); g.u.push(.5, .5);
+    for (let x = 0; x <= seg; x++) { const ph = x / seg * Math.PI * 2; g.p.push(Math.sin(ph) * r, y, Math.cos(ph) * r); g.n.push(0, ny, 0); g.u.push(.5, .5); }
+    for (let x = 0; x < seg; x++) g.i.push(s0, s0 + 1 + x, s0 + 2 + x);
+  }
+  return g;
+}
+function boxRaw() {
+  const g = raw();
+  const faces = [[[0, 0, -1], [1, 0, 0], [0, 1, 0]], [[0, 0, 1], [-1, 0, 0], [0, 1, 0]], [[1, 0, 0], [0, 0, 1], [0, 1, 0]], [[-1, 0, 0], [0, 0, -1], [0, 1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0, 1]], [[0, -1, 0], [1, 0, 0], [0, 0, -1]]];
+  for (const [n, r, u] of faces) {
+    const s = g.p.length / 3;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      g.p.push((n[0] + r[0] * a + u[0] * b) / 2, (n[1] + r[1] * a + u[1] * b) / 2, (n[2] + r[2] * a + u[2] * b) / 2);
+      g.n.push(...n); g.u.push((a + 1) / 2, (1 - b) / 2);
+    }
+    g.i.push(s, s + 1, s + 2, s, s + 2, s + 3);
+  }
+  return g;
+}
+function computeNormals(g) {
+  const n = new Array(g.p.length).fill(0), P = i => [g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2]];
+  for (let t = 0; t < g.i.length; t += 3) {
+    const [a, b, c] = [g.i[t], g.i[t + 1], g.i[t + 2]], f = cross(sub(P(b), P(a)), sub(P(c), P(a)));
+    for (const v of [a, b, c]) { n[v * 3] += f[0]; n[v * 3 + 1] += f[1]; n[v * 3 + 2] += f[2]; }
+  }
+  return n;
+}
+/* stacked elliptical rings, y from 0 to 1; u=.5 is the back */
+function loftRaw(rings, seg) {
+  const g = raw();
+  rings.forEach(([y, rx, rz, oz = 0]) => {
+    for (let x = 0; x <= seg; x++) {
+      const th = x / seg * Math.PI * 2;
+      g.p.push(Math.sin(th) * rx, y, Math.cos(th) * rz + oz); g.u.push(1 - x / seg, clamp(1 - y, 0, 1));
+    }
+  });
+  grid(g, seg, rings.length - 1, 0);
+  g.n = computeNormals(g);
+  for (let r = 0; r < rings.length; r++) {
+    const a = r * (seg + 1), b = a + seg;
+    for (let k = 0; k < 3; k++) { const s = g.n[a * 3 + k] + g.n[b * 3 + k]; g.n[a * 3 + k] = g.n[b * 3 + k] = s; }
+  }
+  return g;
+}
+function superRaw(e, seg = 20, hs = 12) {
+  const g = raw(), sp = v => Math.sign(v) * Math.pow(Math.abs(v), e);
+  for (let y = 0; y <= hs; y++) {
+    const th = -Math.PI / 2 + y / hs * Math.PI;
+    for (let x = 0; x <= seg; x++) {
+      const ph = x / seg * Math.PI * 2;
+      g.p.push(sp(Math.cos(th)) * sp(Math.sin(ph)), sp(Math.sin(th)), sp(Math.cos(th)) * sp(Math.cos(ph)));
+      g.u.push(x / seg, 1 - y / hs);
+    }
+  }
+  grid(g, seg, hs, 0); g.n = computeNormals(g); return g;
+}
+function torusRaw(r, seg = 24, tseg = 8, arc = Math.PI * 2) {
+  const g = raw();
+  for (let j = 0; j <= tseg; j++) {
+    const v = j / tseg * Math.PI * 2;
+    for (let i = 0; i <= seg; i++) {
+      const u = i / seg * arc;
+      g.p.push((1 + r * Math.cos(v)) * Math.cos(u), (1 + r * Math.cos(v)) * Math.sin(u), r * Math.sin(v));
+      g.n.push(Math.cos(v) * Math.cos(u), Math.cos(v) * Math.sin(u), Math.sin(v)); g.u.push(i / seg, j / tseg);
+    }
+  }
+  grid(g, seg, tseg, 0); return g;
+}
+/* quads: floor-like (faces up) and wall-like (faces -z) */
+const planeRaw = (x0, x1, z0, z1, y = 0) => ({ p: [x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z0], n: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], u: [0, 0, 1, 0, 1, 1, 0, 1], i: [0, 1, 2, 0, 2, 3] });
+const wallRaw = (x0, x1, y0, y1, z = 0) => ({ p: [x0, y1, z, x1, y1, z, x1, y0, z, x0, y0, z], n: [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1], u: [0, 0, 1, 0, 1, 1, 0, 1], i: [0, 1, 2, 0, 2, 3] });
+/* bake a transformed copy into a vertex-coloured batch */
+function bake(out, g, m, col, phase = 0) {
+  const s = out.p.length / 3;
+  const c0 = [m[0], m[1], m[2]], c1 = [m[4], m[5], m[6]], c2 = [m[8], m[9], m[10]];
+  const n0 = cross(c1, c2), n1 = cross(c2, c0), n2 = cross(c0, c1), sg = Math.sign(dot(c0, n0)) || 1;
+  for (let i = 0; i < g.p.length; i += 3) {
+    const x = g.p[i], y = g.p[i + 1], z = g.p[i + 2];
+    out.p.push(c0[0] * x + c1[0] * y + c2[0] * z + m[12], c0[1] * x + c1[1] * y + c2[1] * z + m[13], c0[2] * x + c1[2] * y + c2[2] * z + m[14]);
+    const nx = g.n[i], ny = g.n[i + 1], nz = g.n[i + 2];
+    out.n.push(...norm(mul([n0[0] * nx + n1[0] * ny + n2[0] * nz, n0[1] * nx + n1[1] * ny + n2[1] * nz, n0[2] * nx + n1[2] * ny + n2[2] * nz], sg)));
+    out.u.push(phase, 0); out.c.push(...col);
+  }
+  for (const i of g.i) out.i.push(i + s);
+}
+
+/* egg-shaped head: narrower towards the chin */
+function headRaw() {
+  const g = sphereRaw(30, 22);
+  for (let i = 0; i < g.p.length; i += 3) {
+    const y = g.p[i + 1];
+    if (y < 0) { const k = y * y; g.p[i] *= 1 - .24 * k; g.p[i + 2] *= 1 - .05 * k; g.p[i + 2] += .05 * k; }
+  }
+  g.n = computeNormals(g);
+  for (let i = 0; i < g.n.length; i += 3) if (g.n[i] * g.p[i] + g.n[i + 1] * g.p[i + 1] + g.n[i + 2] * g.p[i + 2] < 0) { g.n[i] *= -1; g.n[i + 1] *= -1; g.n[i + 2] *= -1; }
+  const row = 31;
+  for (let y = 0; y <= 22; y++) for (let k = 0; k < 3; k++) { const a = y * row * 3 + k, b = (y * row + 30) * 3 + k, s = g.n[a] + g.n[b]; g.n[a] = g.n[b] = s; }
+  for (let x = 0; x <= 30; x++) { g.n.splice(x * 3, 3, 0, 1, 0); g.n.splice((22 * row + x) * 3, 3, 0, -1, 0); }
+  return g;
+}
+const GEO = {
+  head: upload(headRaw()),
+  sphere: upload(sphereRaw(24, 16)), ball: upload(sphereRaw(18, 12)), dome: upload(sphereRaw(24, 8, 0, Math.PI * .5)),
+  hair: upload(sphereRaw(24, 10, 0, Math.PI * .56)), hairL: upload(sphereRaw(24, 12, 0, Math.PI * .66)),
+  cyl: upload(cylRaw(1, 20)), box: upload(boxRaw()), soft: upload(superRaw(.45)), shoe: upload(superRaw(.7)),
+  torus: upload(torusRaw(.09)), rim: upload(torusRaw(.16, 20, 8)), crown: upload(cylRaw(1.12, 24, false)),
+  torso: upload(loftRaw([[-.04, .09, .07], [0, .142, .103], [.14, .136, .095], [.3, .137, .096], [.5, .164, .112], [.68, .19, .122], [.8, .205, .115], [.89, .19, .1], [.95, .125, .08], [1, .062, .055], [1.03, .02, .02]], 30))
+};
+const tapers = {};
+const taper = k => tapers[k] || (tapers[k] = upload(cylRaw(k, 18, false)));
+
+/* ---------- textures & materials ---------- */
+const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+function canvasOf(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; }
+function texture(c, repeat) {
+  const t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const w = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w);
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  return t;
+}
+const rgb = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+const mats = new Map();
+function M(color, spec = .12, shine = 14, o) {
+  const key = color + '|' + spec + '|' + shine + (o ? '|' + JSON.stringify(o, (k, v) => k === 'tex' ? v._id || (v._id = Math.random()) : v) : '');
+  let m = mats.get(key);
+  if (!m) mats.set(key, m = Object.assign({ c: rgb(color), spec, shine, emis: 0, a: 1, tex: null, vc: 0, unlit: 0, cast: true, add: false, pool: 1 }, o));
+  return m;
+}
+
+/* ---------- camera & frame ---------- */
+const cam = { eye: [0, 2.7, -3], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], F: 560, cx: 195, cy: 370, W: 390, H: 760 };
+function lookFrom(eye, tgt) {
+  cam.eye = eye; cam.f = norm(sub(tgt, eye)); cam.r = norm(cross(UP, cam.f)); cam.u = cross(cam.f, cam.r);
+}
+function proj(x, y, z) {
+  const d = sub([x, y, z], cam.eye), zc = Math.max(dot(d, cam.f), .2), s = cam.F / zc;
+  return { x: cam.cx + dot(d, cam.r) * s, y: cam.cy - dot(d, cam.u) * s, s };
+}
+const vp = new Float32Array(16), lightM = new Float32Array(16), nm = new Float32Array(9);
+function setVP() {
+  const { eye, r, u, f, F, cx, cy, W, H } = cam, near = .15, far = 45;
+  const A = (far + near) / (far - near), B = -2 * far * near / (far - near);
+  const rows = [mad(mul(r, 2 * F / W), f, 2 * cx / W - 1), mad(mul(u, 2 * F / H), f, 1 - 2 * cy / H), mul(f, A), f];
+  rows.forEach((w, i) => { vp[i] = w[0]; vp[4 + i] = w[1]; vp[8 + i] = w[2]; vp[12 + i] = -dot(w, eye) + (i === 2 ? B : 0); });
+}
+const LDIR = norm([-.34, 1, -.3]);
+function setLight(center, size) {
+  const f = mul(LDIR, -1), r = norm(cross(UP, f)), u = cross(f, r);
+  const rows = [mul(r, 1 / size), mul(u, 1 / size), mul(f, 1 / 9)];
+  lightM.fill(0);
+  rows.forEach((w, i) => { lightM[i] = w[0]; lightM[4 + i] = w[1]; lightM[8 + i] = w[2]; lightM[12 + i] = -dot(w, center); });
+  lightM[15] = 1;
+}
+
+const opaque = [], blend = [];
+function begin() { opaque.length = 0; blend.length = 0; pooled = 0; }
+function draw(geo, m, mtl, wave) { (mtl.a < 1 || mtl.add || mtl.blend ? blend : opaque).push([geo, m, mtl, wave || 0]); }
+
+function setModel(u, m) {
+  gl.uniformMatrix4fv(u.uM, false, m);
+  if (!u.uN) return;
+  const a = [m[0], m[1], m[2]], b = [m[4], m[5], m[6]], c = [m[8], m[9], m[10]];
+  const x = cross(b, c), y = cross(c, a), z = cross(a, b), s = dot(a, x) < 0 ? -1 : 1;
+  nm[0] = x[0] * s; nm[1] = x[1] * s; nm[2] = x[2] * s; nm[3] = y[0] * s; nm[4] = y[1] * s; nm[5] = y[2] * s; nm[6] = z[0] * s; nm[7] = z[1] * s; nm[8] = z[2] * s;
+  gl.uniformMatrix3fv(u.uN, false, nm);
+}
+function flush(bg, focus, time) {
+  setVP();
+  gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthMask(true);
+  /* shadow pass */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SS, SS); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(depthP.p); gl.uniformMatrix4fv(depthP.u.uLight, false, lightM);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+  for (const [g, m, mtl] of opaque) if (mtl.cast && Math.max(Math.abs(m[0]) + Math.abs(m[1]) + Math.abs(m[2]), Math.abs(m[4]) + Math.abs(m[5]) + Math.abs(m[6]), Math.abs(m[8]) + Math.abs(m[9]) + Math.abs(m[10])) > .045) { setModel(depthP.u, m); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); }
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  /* colour pass */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, glc.width, glc.height);
+  gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const u = mainP.u;
+  gl.useProgram(mainP.p);
+  gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uLight, false, lightM);
+  gl.uniform3fv(u.uEye, cam.eye); gl.uniform3fv(u.uL, LDIR); gl.uniform3fv(u.uFocus, focus);
+  gl.uniform1f(u.uTime, time); gl.uniform1f(u.uTexel, 1 / SS);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(u.uShadow, 1);
+  gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.uTex, 0);
+  let last = null, lastTex = null;
+  const one = ([g, m, t, wave]) => {
+    if (t !== last) {
+      last = t;
+      gl.uniform3fv(u.uColor, t.c); gl.uniform1f(u.uSpec, t.spec); gl.uniform1f(u.uShine, t.shine); gl.uniform1f(u.uEmis, t.emis);
+      gl.uniform1f(u.uAlpha, t.a); gl.uniform1f(u.uVC, t.vc); gl.uniform1f(u.uUnlit, t.unlit); gl.uniform1f(u.uPool, t.pool);
+      gl.uniform1f(u.uTexOn, t.tex ? 1 : 0);
+      if (t.tex && t.tex !== lastTex) { gl.bindTexture(gl.TEXTURE_2D, t.tex); lastTex = t.tex; }
+    }
+    gl.uniform1f(u.uWave, wave);
+    setModel(u, m); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0);
+  };
+  opaque.forEach(one);
+  gl.enable(gl.BLEND); gl.depthMask(false);
+  for (const d of blend) { gl.blendFunc(gl.SRC_ALPHA, d[2].add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); one(d); }
+  gl.depthMask(true); gl.bindVertexArray(null);
+}
+/* ---------- characters ---------- */
+const texCache = new Map();
+function cachedTex(key, make, repeat) {
+  let t = texCache.get(key);
+  if (!t) texCache.set(key, t = texture(make(), repeat));
+  return t;
+}
+const FONT = '"Barlow Condensed","Arial Narrow","Helvetica Neue",sans-serif';
+
+function paintShirt(g, w, h, it, name, num) {
+  const c = it.c, c2 = it.c2 || '#ffffff';
+  g.fillStyle = c; g.fillRect(0, 0, w, h);
+  g.fillStyle = c2;
+  if (it.pat === 'stripes') for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 24, h);
+  else if (it.pat === 'fade') { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, c); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+  else if (it.pat === 'chevron') { g.strokeStyle = c2; g.lineWidth = 14; for (const y of [170, 205]) { g.beginPath(); for (let x = 0; x <= w; x += 128) g.lineTo(x, y + (x % 256 ? 30 : 0)); g.stroke(); } }
+  else if (it.pat === 'wave') { g.strokeStyle = c2; g.lineWidth = 11; for (const y of [150, 185, 220]) { g.beginPath(); for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x / 40) * 13); g.stroke(); } }
+  else if (it.pat === 'dots') { const r = seeded(5); for (let i = 0; i < 160; i++) { g.beginPath(); g.arc(r() * w, r() * h, 1.5 + r() * 4, 0, 6.29); g.fill(); } }
+  /* side panels */
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(w * .235, 0, w * .03, h); g.fillRect(w * .735, 0, w * .03, h);
+  if (it.pat === 'flag') {
+    for (const x of [w * .5, w * .08]) {
+      const y = x > w * .3 ? 205 : 80, k = x > w * .3 ? 1 : .8;
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 12 * k, y, 24 * k, 0, 6.29); g.fill();
+      g.fillStyle = c; g.beginPath(); g.arc(x - 5 * k, y, 19 * k, 0, 6.29); g.fill();
+      g.fillStyle = '#fff'; g.beginPath();
+      for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283 + 3.1416, rr = (i % 2 ? 4.5 : 11) * k; g.lineTo(x + 22 * k + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+      g.fill();
+    }
+  }
+  /* name and number on the back (u=.5), crest on the chest */
+  const light = rgb(c).reduce((a, b) => a + b) > 2.1;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const text = (t, x, y, size, max) => {
+    g.font = `italic 800 ${size}px ${FONT}`; g.lineWidth = size * .14;
+    g.strokeStyle = light ? '#ffffff' : 'rgba(0,0,0,.55)'; g.strokeText(t, x, y, max);
+    g.fillStyle = light ? '#101a40' : '#ffffff'; g.fillText(t, x, y, max);
+  };
+  text(String(name).toLocaleUpperCase('tr'), w * .5, 66, 34, w * .25);
+  if (it.pat !== 'flag') text(String(num), w * .5, 128, 82, w * .2);
+  else text(String(num), w * .5, 130, 70, w * .2);
+  if (it.pat !== 'flag') { const cx = w * .922, cy = 78; g.fillStyle = light ? '#101a40' : '#ffffff'; g.beginPath(); g.moveTo(cx - 15, cy - 16); g.lineTo(cx + 15, cy - 16); g.lineTo(cx + 13, cy + 6); g.lineTo(cx, cy + 18); g.lineTo(cx - 13, cy + 6); g.fill(); g.fillStyle = '#ff9a1f'; g.beginPath(); g.arc(cx, cy - 2, 7, 0, 6.29); g.fill(); }
+}
+const shirtTex = L => cachedTex(`s|${L.shirt.id}|${L.name}|${L.num}`, () => canvasOf(512, 256, (g, w, h) => paintShirt(g, w, h, L.shirt, L.name, L.num)));
+const shortsTex = it => cachedTex('k|' + it.id, () => canvasOf(128, 64, (g, w, h) => {
+  g.fillStyle = it.c; g.fillRect(0, 0, w, h);
+  if (it.c2) { g.fillStyle = it.c2; g.fillRect(30, 0, 8, h); g.fillRect(94, 0, 8, h); }
+}));
+
+/* two-bone solver: returns the middle joint */
+function ik(a, b, l1, l2, poleDir) {
+  const d = sub(b, a); let dist = vlen(d) || .001;
+  if (dist > (l1 + l2) * .995) { const k = dist / ((l1 + l2) * .995); l1 *= k; l2 *= k; }
+  dist = Math.max(dist, Math.abs(l1 - l2) + .001);
+  const dir = norm(d), x = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), y = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  const side = norm(mad(poleDir, dir, -dot(poleDir, dir)));
+  return mad(mad(a, dir, x), side, y);
+}
+
+const ball3 = (p, r, mtl) => draw(GEO.sphere, at(p[0], p[1], p[2], r, r, r), mtl);
+function limb(a, b, r, k, mtl) { draw(taper(k), bone(a, b, r), mtl); }
+
+function drawPaddle(hand, axis, normal, it, showSide, s) {
+  const X = norm(cross(axis, normal)), N = norm(cross(X, axis));
+  const wood = M('#c98d4c', .2, 24);
+  draw(GEO.cyl, bone(mad(hand, axis, -.055 * s), mad(hand, axis, .05 * s), .019 * s), wood);
+  const c = mad(hand, axis, .128 * s);
+  const disc = (off, rx, ry, th, mtl) => draw(GEO.cyl, mat(mul(X, rx * s), mul(N, th * s), mul(axis, ry * s), mad(c, N, (off - th / 2) * s)), mtl);
+  disc(0, .09, .096, .012, wood);
+  const rub = M(it.c, .35, 40, it.glow ? { emis: it.glow } : { emis: .08 }), black = M('#15161b', .35, 40);
+  disc(.0085, .083, .089, .005, showSide > 0 ? rub : black);
+  disc(-.0085, .083, .089, .005, showSide > 0 ? black : rub);
+}
+
+/*
+ h: { x, z, y (hop), F (forward, unit), scale, crouch 0..1, twist (rad), sad 0..1, side (+1 right-handed, -1 left),
+      hand [world] paddle hand, free [world], walk, axis, look, showSide }
+*/
+function drawHuman(h) {
+  const L = h.look, s = h.scale, cr = h.crouch;
+  const F = h.F, R = norm(cross(UP, F));
+  const P = (rx, y, fz) => [h.x + (R[0] * rx + F[0] * fz) * s, y * s + (h.y || 0), h.z + (R[2] * rx + F[2] * fz) * s];
+  const skin = M(L.skin, .14, 18), skinDark = M(L.skin, .08, 10, { emis: -.12 });
+  const shirt = M('#ffffff', .1, 12, { tex: shirtTex(L) });
+  const sleeve = M(L.shirt.c, .1, 12);
+  const cuff = M(L.shirt.c2 || '#ffffff', .1, 12);
+  const shorts = M('#ffffff', .08, 10, { tex: shortsTex(L.shorts) });
+  const shortsFlat = M(L.shorts.c, .08, 10);
+  const shoe = M(L.shoes.c, .4, 36, L.shoes.glow ? { emis: L.shoes.glow } : undefined);
+  const white = M('#f3f5fa', .1, 12);
+
+  /* legs */
+  const hipY = .93 - .12 * cr, step = Math.sin(h.walk || 0) * .1 * cr;
+  for (const m of [-1, 1]) {
+    const hip = P(m * .095, hipY, -.035 * cr);
+    const foot = P(m * (.13 + .15 * cr) + step * .4 * m, .085, m * step + (m === h.side ? -.07 : .07) * cr);
+    const knee = ik(hip, foot, .43 * s, .42 * s, add(mad(F, R, m * .35), [0, 0, 0]));
+    limb(hip, knee, .074 * s, .68, skin);
+    const hem = mix3(hip, knee, .66);
+    draw(taper(.84), bone(mad(hip, UP, .05 * s), hem, .096 * s), shorts);
+    ball3(knee, .051 * s, skin);
+    limb(knee, mix3(knee, foot, .38), .05 * s, 1.08, skin);
+    limb(mix3(knee, foot, .38), foot, .054 * s, .6, skin);
+    limb(mix3(knee, foot, .68), foot, .043 * s, .85, white);
+    ball3(foot, .037 * s, white);
+    const ff = norm(mad(F, R, m * .22)), fr = norm(cross(UP, ff));
+    const toe = [foot[0] + ff[0] * .055 * s, foot[1] - .033 * s, foot[2] + ff[2] * .055 * s];
+    draw(GEO.shoe, frameAt(toe, fr, UP, ff, .06 * s, .046 * s, .13 * s), shoe);
+    draw(GEO.soft, frameAt([toe[0], toe[1] - .036 * s, toe[2]], fr, UP, ff, .063 * s, .016 * s, .134 * s), white);
+  }
+
+  /* trunk */
+  const tw = h.twist || 0;
+  const F2 = norm(mad(mul(F, Math.cos(tw)), R, Math.sin(tw)));
+  const pelvis = P(0, hipY - .01, -.04 * cr);
+  const neck = P(0, hipY + .575 - .04 * (h.sad || 0), .15 * cr + .05 * (h.sad || 0));
+  const U = norm(sub(neck, pelvis)), len = vlen(sub(neck, pelvis));
+  const F3 = norm(mad(F2, U, -dot(F2, U))), R3 = norm(cross(U, F3));
+  draw(GEO.soft, frameAt(mad(pelvis, U, .012 * s), R3, U, F3, .146 * s, .082 * s, .108 * s), shortsFlat);
+  draw(GEO.torso, mat(mul(R3, s), mul(U, len), mul(F3, s), pelvis), shirt);
+  draw(GEO.torus, mat(mul(R3, .143 * s), mul(F3, .106 * s), mul(U, .14 * s), mad(pelvis, U, .07 * len)), shortsFlat);
+  draw(GEO.torus, mat(mul(R3, .062 * s), mul(F3, .057 * s), mul(U, .09 * s), mad(pelvis, U, .995 * len)), cuff);
+
+  /* arms */
+  const shoulder = m => mad(mad(pelvis, U, .83 * len), R3, m * .2 * s);
+  const arm = (m, hand, holds) => {
+    const sh = shoulder(m);
+    const elbow = ik(sh, hand, .28 * s, .26 * s, add(mad(mul(R3, m * .8), UP, -.55), mul(F, -.45)));
+    ball3(sh, .066 * s, sleeve);
+    limb(sh, elbow, .047 * s, .78, skin);
+    const end = mix3(sh, elbow, .58);
+    limb(sh, end, .066 * s, .78, sleeve);
+    limb(mix3(sh, elbow, .52), end, .0535 * s, .98, cuff);
+    ball3(elbow, .036 * s, skin);
+    limb(elbow, mix3(elbow, hand, .3), .036 * s, 1.08, skin);
+    limb(mix3(elbow, hand, .3), hand, .039 * s, .66, skin);
+    if (holds) limb(mix3(elbow, hand, .82), mix3(elbow, hand, .94), .031 * s, .96, white);
+    const d = norm(sub(hand, elbow)), x = norm(cross(Math.abs(d[1]) > .9 ? XA : UP, d));
+    draw(GEO.sphere, frameAt(mad(hand, d, .018 * s), x, cross(d, x), d, .033 * s, .028 * s, .045 * s), skin);
+    ball3(mad(mad(hand, x, .024 * s), d, .008 * s), .014 * s, skin);
+  };
+  arm(h.side, h.hand, true);
+  arm(-h.side, h.free, false);
+  drawPaddle(h.hand, h.axis, h.normal || F, L.racket, h.showSide, s * 1.04);
+
+  /* head */
+  const sad = h.sad || 0;
+  const hu = norm([F[0] * sad * .35, 1, F[2] * sad * .35]), hf = norm(mad(F, hu, -dot(F, hu))), hr = norm(cross(hu, hf));
+  const c = mad(mad(neck, hu, .15 * s), hf, .014 * s);
+  limb(mad(neck, U, -.03 * s), mad(c, hu, -.06 * s), .048 * s, .93, skin);
+  const Q = (x, y, z) => [c[0] + (hr[0] * x + hu[0] * y + hf[0] * z) * s, c[1] + (hr[1] * x + hu[1] * y + hf[1] * z) * s, c[2] + (hr[2] * x + hu[2] * y + hf[2] * z) * s];
+  const E = (p, x, y, z, mtl, g = GEO.sphere) => draw(g, frameAt(p, hr, hu, hf, x * s, y * s, z * s), mtl);
+  E(Q(0, 0, .001), .098, .116, .102, skin, GEO.head);
+  for (const m of [-1, 1]) { E(Q(m * .097, -.004, -.004), .016, .028, .019, skin); E(Q(m * .099, -.004, .006), .008, .016, .009, skinDark); }
+  /* face */
+  limb(Q(0, .012, .094), Q(0, -.022, .108), .0075 * s, 1.45, skin);
+  ball3(Q(0, -.023, .1035), .0112 * s, skin);
+  const eyeW = M('#f4f1ee', .5, 60, { cast: false }), iris = M('#2a1a12', .6, 80, { cast: false }), hairM = M(L.hairColor, .13, 18);
+  const lip = M('#a8544a', .2, 30);
+  for (const m of [-1, 1]) {
+    E(Q(m * .034, .01, .0895), .019, .012, .0115, eyeW);
+    E(Q(m * .033, .01, .0995), .0086, .009, .004, iris);
+    E(Q(m * .034, .022, .093), .02, .005, .011, skinDark);
+    const bt = sad > .3 ? m * .006 : 0;
+    draw(GEO.soft, frameAt(Q(m * .035, .036 + bt, .0925), hr, hu, hf, .023 * s, .0048 * s, .008 * s), hairM);
+  }
+  if (h.happy) { E(Q(0, -.05, .09), .026, .014, .008, M('#4a1a18', .1, 10)); E(Q(0, -.044, .0935), .022, .005, .006, white); }
+  else E(Q(0, -.05, .0915), .025, .0062, .007, lip);
+
+  /* hair */
+  const hatT = L.hat.type, covered = hatT === 'cap' || hatT === 'bucket' || hatT === 'beanie';
+  const tilt = a => { const cs = Math.cos(a), sn = Math.sin(a); return [hr, mad(mul(hu, cs), hf, -sn), mad(mul(hf, cs), hu, sn)]; };
+  if (L.hair !== 'bald') {
+    const long = L.hair === 'long';
+    const [tr, tu, tf] = tilt(long ? .62 : .5);
+    draw(long ? GEO.hairL : GEO.hair, frameAt(Q(0, .012, -.006), tr, tu, tf, .106 * s, .122 * s, .112 * s), hairM);
+    for (const m of [-1, 1]) E(Q(m * .09, .015, .014), .013, .034, .02, hairM);
+    if (long) { E(Q(0, -.07, -.066), .097, .14, .052, hairM); for (const m of [-1, 1]) E(Q(m * .09, -.05, -.015), .026, .09, .038, hairM); }
+    if (L.hair === 'pony') { const sw = Math.sin((h.walk || 0) * 1.3) * .03; ball3(Q(0, .05, -.112), .037 * s, hairM); limb(Q(0, .05, -.115), Q(sw, -.13, -.165), .042 * s, .25, hairM); }
+    if (L.hair === 'bun' && !covered) ball3(Q(0, .12, -.06), .052 * s, hairM);
+    if (L.hair === 'spiky' && !covered) for (let i = 0; i < 14; i++) {
+      const a = i * 2.4, rr = .018 + (i % 7) * .0095, x = Math.cos(a) * rr, z = Math.sin(a) * rr - .004, y = .12 - rr * rr * 4;
+      limb(Q(x, y - .02, z), Q(x * 1.45, y + .048, z * 1.45 + .016), .024 * s, .1, hairM);
+    }
+    if (L.hair === 'curly' && !covered) for (let i = 0; i < 34; i++) {
+      const th = .15 + (i % 5) * .25, ph = i * 2.399, x = Math.sin(th) * Math.sin(ph) * .1, z = Math.sin(th) * Math.cos(ph) * .104 - .012, y = Math.cos(th) * .112 + .016;
+      if (!(z > .05 && y < .085)) ball3(Q(x, y, z), .029 * s, hairM);
+    }
+  }
+  /* hats */
+  if (hatT !== 'none') {
+    const hc = L.hat.c, hm = M(hc, .14, 16);
+    if (hatT === 'band') { const [tr, tu, tf] = tilt(.22); draw(GEO.torus, mat(mul(tr, .105 * s), mul(tf, .11 * s), mul(tu, .16 * s), Q(0, .062, -.002)), M(hc, .1, 10, { emis: .06 })); }
+    if (hatT === 'cap') {
+      const [tr, tu, tf] = tilt(.2);
+      draw(GEO.dome, frameAt(Q(0, .045, -.004), tr, tu, tf, .112 * s, .095 * s, .118 * s), hm);
+      draw(GEO.soft, frameAt(Q(0, .062, .118), tr, tu, tf, .07 * s, .0075 * s, .062 * s), hm);
+      ball3(Q(0, .14, -.022), .012 * s, hm);
+      E(Q(0, .09, .1), .022, .02, .012, white);
+    }
+    if (hatT === 'bucket') {
+      draw(taper(.78), bone(Q(0, .05, -.004), Q(0, .15, -.004), .114 * s), hm);
+      E(Q(0, .15, -.004), .089, .016, .089, hm);
+      draw(taper(.74), bone(Q(0, .022, -.004), Q(0, .06, -.004), .165 * s), hm);
+    }
+    if (hatT === 'beanie') { E(Q(0, .042, -.006), .113, .128, .119, hm, GEO.dome); draw(GEO.torus, mat(mul(hr, .109 * s), mul(hf, .115 * s), mul(hu, .2 * s), Q(0, .05, -.006)), M(hc, .08, 8, { emis: -.25 })); ball3(Q(0, .18, -.006), .033 * s, white); }
+    if (hatT === 'crown') {
+      const gold = M(hc, .9, 40, { emis: .18 });
+      draw(GEO.crown, frameAt(Q(0, .092, -.004), hr, hu, hf, .08 * s, .045 * s, .082 * s), gold);
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * 6.283, x = Math.sin(a) * .089, z = Math.cos(a) * .091 - .004;
+        limb(Q(x, .134, z), Q(x * 1.08, .185, z * 1.08), .017 * s, .08, gold);
+        ball3(Q(x * 1.04, .114, z * 1.04), .009 * s, M(i % 2 ? '#ff2e55' : '#35d3ff', .9, 60, { emis: .4 }));
+      }
+    }
+  }
+  /* glasses */
+  const gt = L.glasses.type;
+  if (gt !== 'none') {
+    const fr = M(L.glasses.c, .8, 60, gt === 'neon' ? { emis: 1.1 } : undefined);
+    if (gt === 'visor') {
+      draw(GEO.soft, frameAt(Q(0, .013, .108), hr, hu, hf, .08 * s, .02 * s, .008 * s), M(L.glasses.c, 1, 90, { a: .72, emis: .25, cast: false }));
+      draw(GEO.soft, frameAt(Q(0, .035, .107), hr, hu, hf, .084 * s, .0048 * s, .007 * s), M('#15161b', .5, 40));
+    } else {
+      const rr = gt === 'round' ? .027 : .024;
+      for (const m of [-1, 1]) {
+        draw(GEO.rim, mat(mul(hr, rr * s), mul(hu, rr * (gt === 'round' ? 1 : .78) * s), mul(hf, rr * .9 * s), Q(m * .034, .011, .109)), fr);
+        if (gt === 'sun') E(Q(m * .034, .011, .108), .023, .018, .003, M('#0a0b10', 1.2, 90));
+      }
+      limb(Q(-.012, .016, .111), Q(.012, .016, .111), .0028 * s, 1, fr);
+    }
+    for (const m of [-1, 1]) limb(Q(m * (gt === 'visor' ? .078 : .056), .018, .105), Q(m * .1, .008, .002), .0032 * s, 1, gt === 'visor' ? M('#15161b', .5, 40) : fr);
+  }
+}
+
+/* ---------- arenas ---------- */
+const low = { sphere: sphereRaw(9, 6), dome: sphereRaw(9, 4, 0, Math.PI * .55), body: loftRaw([[0, .17, .12], [.6, .2, .13], [.9, .16, .1], [1, .05, .05]], 8), box: boxRaw() };
+const emptyBatch = () => ({ p: [], n: [], u: [], c: [], i: [] });
+const halo = () => cachedTex('halo', () => canvasOf(128, 128, (g) => {
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.18, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+}));
+function speckle(g, w, h, n, seed, a) {
+  const r = seeded(seed);
+  for (let i = 0; i < n; i++) { g.fillStyle = r() < .5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a})`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
+}
+
+const arenaCache = [];
+function arenaAssets(idx) {
+  if (arenaCache[idx]) return arenaCache[idx];
+  const A = ARENAS[idx], o = {};
+  /* floor: x -3.2..3.2, z -3.6..4.2 */
+  o.floorTex = texture(canvasOf(1024, 1024, (g, w, h) => {
+    const X = x => (x + 3.2) / 6.4 * w, Z = z => (4.2 - z) / 7.8 * h;
+    g.fillStyle = A.floor; g.fillRect(0, 0, w, h);
+    g.fillStyle = A.court; g.fillRect(X(-1.9), Z(3.3), X(1.9) - X(-1.9), Z(-3.2) - Z(3.3));
+    speckle(g, w, h, 16000, 11 + idx, .05);
+    if (idx === 0) { g.strokeStyle = 'rgba(50,20,8,.28)'; g.lineWidth = 2; for (let x = 0; x < w; x += 46) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } const r = seeded(3); for (let i = 0; i < 90; i++) { const x = Math.floor(r() * 22) * 46, y = r() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 46, y); g.stroke(); } }
+    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 7;
+    g.strokeRect(X(-1.9), Z(3.3), X(1.9) - X(-1.9), Z(-3.2) - Z(3.3));
+    g.fillStyle = 'rgba(255,255,255,.3)'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.save(); g.translate(X(0), Z(2.75)); g.scale(1, .82); g.font = `italic 800 78px ${FONT}`; g.fillText('TABLE TENNIS', 0, 0, X(1.3) - X(-1.3)); g.restore();
+  }));
+  o.floor = upload(planeRaw(-3.2, 3.2, -3.6, 4.2));
+  o.tableTex = texture(canvasOf(512, 920, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, A.table); gr.addColorStop(1, A.table);
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const v = g.createRadialGradient(w / 2, h / 2, 60, w / 2, h / 2, h * .62); v.addColorStop(0, 'rgba(255,255,255,.1)'); v.addColorStop(1, 'rgba(0,0,0,.2)');
+    g.fillStyle = v; g.fillRect(0, 0, w, h);
+    speckle(g, w, h, 5000, 23, .035);
+    g.fillStyle = '#f5f8ff'; const e = 9;
+    g.fillRect(0, 0, w, e); g.fillRect(0, h - e, w, e); g.fillRect(0, 0, e, h); g.fillRect(w - e, 0, e, h); g.fillRect(w / 2 - 2.5, 0, 5, h);
+  }));
+  o.netTex = texture(canvasOf(512, 64, (g, w, h) => {
+    g.fillStyle = 'rgba(6,10,24,.28)'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(226,236,255,.6)'; g.lineWidth = 1.6;
+    for (let x = 0; x <= w; x += 12) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    for (let y = 8; y <= h; y += 12) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, 9);
+  }));
+  const boards = [['#0d2f78', 'TABLE TENNIS'], ['#b81c2c', 'SMAÇ SPOR'], ['#111726', 'FALSO ★'], ['#0d2f78', 'TABLE TENNIS'], ['#0c6b58', 'RALLİ']];
+  o.boardTex = texture(canvasOf(2048, 128, (g, w, h) => {
+    const n = boards.length, s = w / n;
+    boards.forEach(([c, t], i) => {
+      g.fillStyle = c; g.fillRect(i * s, 0, s, h);
+      g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(i * s, 0, s, 10);
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `italic 800 66px ${FONT}`;
+      g.fillText(t, i * s + s / 2, h / 2 + 4, s - 30);
+      g.fillStyle = '#05070f'; g.fillRect(i * s, 0, 4, h);
+    });
+  }));
+  o.boards = upload(wallRaw(-3.2, 3.2, 0, .6, 4.2));
+  o.sideBoards = upload(wallRaw(-2.6, 2.6, 0, .55, 0));
+  o.banner = upload(wallRaw(-2.6, 2.6, 2.55, 3.15, 7.9));
+  o.bannerTex = texture(canvasOf(1024, 120, (g, w, h) => {
+    g.fillStyle = '#05091c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#35d3ff'; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, h - 10);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `italic 800 82px ${FONT}`;
+    g.fillStyle = '#fff'; g.fillText(A.name.toLocaleUpperCase('tr'), w / 2, h / 2 + 4, w - 60);
+  }));
+
+  /* stands and spectators, merged into one draw */
+  const r = seeded(101 + idx * 7), batch = emptyBatch();
+  const shirts = ['#e4485a', '#3d7df0', '#f0b83a', '#35b978', '#9b5de5', '#e8e8ee', '#ef7c3b', '#2a2f45', '#d83b8c'].map(rgb);
+  const skins = SKINS.map(rgb), hairs = HAIRC.slice(0, 6).map(rgb), wall = rgb(A.wall);
+  const c = a => a[Math.floor(r() * a.length)];
+  const person = (x, y, z, face) => {
+    const F = face, R = cross(UP, F), ph = r();
+    const k = .9 + r() * .2;
+    bake(batch, low.body, frameAt([x, y, z], R, UP, F, k, .5 * k, k), c(shirts), ph);
+    bake(batch, low.sphere, frameAt([x, y + .63 * k, z], R, UP, F, .11 * k, .128 * k, .11 * k), c(skins), ph);
+    bake(batch, low.dome, frameAt([x, y + .65 * k, z - F[2] * .012], R, UP, F, .12 * k, .13 * k, .12 * k), c(hairs), ph);
+  };
+  for (let row = 0; row < 7; row++) {
+    const z = 4.62 + row * .5, y = .12 + row * .3;
+    bake(batch, low.box, at(0, y / 2 + .03 * 0, z + .18, 11, y + .02, .5), mul(wall, row % 2 ? .9 : 1.2));
+    for (let x = -4.6 + (row % 2) * .2; x < 4.7; x += .44) if (r() < .93) person(x + (r() - .5) * .08, y, z, [0, 0, -1]);
+  }
+  for (const sx of [-1, 1]) for (let row = 0; row < 4; row++) {
+    const x = sx * (3.0 + row * .5), y = .1 + row * .3;
+    bake(batch, low.box, at(x + sx * .18, y / 2, 1.6, .5, y + .02, 5.4), mul(wall, row % 2 ? .9 : 1.2));
+    for (let z = -.8 + (row % 2) * .2; z < 4.2; z += .48) if (r() < .9) person(x, y, z, [-sx, 0, 0]);
+  }
+  o.crowd = upload(batch);
+  return arenaCache[idx] = o;
+}
+
+const unit = { floorBig: upload(planeRaw(-14, 14, -8, 12, -.004)), back: upload(wallRaw(-12, 12, -.1, 7, 8)) };
+
+function drawArena(idx, excite, sign) {
+  const A = ARENAS[idx], o = arenaAssets(idx);
+  draw(unit.floorBig, at(0, 0, 0), M('#0b1026', .05, 10, { cast: false }));
+  draw(o.floor, at(0, 0, 0), M('#ffffff', .22, 36, { tex: o.floorTex, cast: false }));
+  draw(o.boards, at(0, 0, 0), M('#ffffff', .25, 30, { tex: o.boardTex, emis: .25 }));
+  draw(GEO.box, at(0, .3, 4.24, 6.45, .62, .05), M('#070b18', .2, 20));
+  draw(GEO.box, at(0, .625, 4.22, 6.45, .03, .09), M('#c9d6ff', .5, 40));
+  for (const sx of [-1, 1]) {
+    draw(o.sideBoards, mat([0, 0, -sx], UP, [sx, 0, 0], [sx * 2.68, 0, 1.6]), M('#ffffff', .25, 30, { tex: o.boardTex, emis: .2 }));
+    draw(GEO.box, at(sx * 2.72, .275, 1.6, .05, .56, 5.2), M('#070b18', .2, 20));
+  }
+  draw(o.crowd, at(0, 0, 0), M('#8587a6', .04, 8, { vc: 1, cast: false }), excite);
+  draw(unit.back, at(0, 0, 0), M(A.wall, .02, 8, { cast: false }));
+  if (sign) draw(o.banner, at(0, 0, 0), M('#ffffff', 0, 8, { tex: o.bannerTex, unlit: 1, cast: false }));
+  /* ceiling lamps */
+  const glow = M('#fff1c8', 0, 8, { tex: halo(), unlit: 1, add: true, a: .85, cast: false });
+  for (const [x, y, z] of [[-2.1, 2.95, 7.2], [-.7, 3.2, 7.4], [.7, 3.2, 7.4], [2.1, 2.95, 7.2]]) {
+    draw(GEO.box, at(x, y, z, .36, .1, .12), M('#fffbe8', 0, 8, { unlit: 1, cast: false }));
+    draw(unit.sprite, frameAt([x, y, z - .1], cam.r, cam.u, cam.f, .5, .5, 1), glow);
+  }
+}
+unit.sprite = upload(wallRaw(-1, 1, -1, 1, 0));
+
+function drawTable(idx) {
+  const A = ARENAS[idx], o = arenaAssets(idx);
+  if (!unit.top) unit.top = upload(planeRaw(-HW, HW, -HL, HL, TY));
+  draw(unit.top, at(0, 0, 0), M('#ffffff', .42, 70, { tex: o.tableTex, cast: false }));
+  draw(GEO.box, at(0, TY - .026, 0, HW * 2, .05, HL * 2), M('#0a1a44', .4, 40));
+  draw(GEO.box, at(0, TY - .075, 0, HW * 1.7, .05, HL * 1.7), M('#10121c', .2, 20));
+  const leg = M('#1a1e2c', .6, 40);
+  for (const x of [-.6, .6]) for (const z of [-.98, .98]) {
+    draw(GEO.box, at(x, (TY - .05) / 2, z, .065, TY - .05, .065), leg);
+    draw(GEO.cyl, at(x, 0, z, .05, .03, .05), M('#05060a', .1, 10));
+  }
+  for (const z of [-.98, .98]) draw(GEO.box, at(0, .2, z, 1.2, .045, .045), leg);
+  /* net */
+  const nx = HW + .15;
+  if (!unit.net) unit.net = upload(wallRaw(-nx, nx, TY + .004, TY + NET, 0));
+  draw(unit.net, at(0, 0, 0), M('#ffffff', 0, 8, { tex: o.netTex, unlit: 1, blend: true, cast: false }));
+  draw(GEO.box, at(0, TY + NET - .006, 0, nx * 2, .02, .012), M('#f7f9ff', .2, 20, { emis: .15 }));
+  for (const x of [-nx, nx]) {
+    draw(GEO.cyl, at(x, TY - .04, 0, .016, NET + .055, .016), M('#161b2e', .8, 60));
+    draw(GEO.box, at(x - Math.sign(x) * .075, TY - .03, 0, .15, .035, .05), M('#161b2e', .8, 60));
+  }
+}
+
+/* ---------- locker room ---------- */
+let lockerAssets = null;
+function buildLocker() {
+  const o = {};
+  o.tileTex = texture(canvasOf(512, 512, (g, w) => {
+    g.fillStyle = '#27324f'; g.fillRect(0, 0, w, w); speckle(g, w, w, 6000, 9, .05);
+    g.strokeStyle = '#141b30'; g.lineWidth = 5; for (let i = 0; i <= w; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, w); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
+  }));
+  o.floor = upload(planeRaw(-4, 4, -4, 2.2));
+  o.wall = upload(wallRaw(-4, 4, 0, 4, 1.42));
+  o.wallTex = texture(canvasOf(1024, 512, (g, w, h) => {
+    g.fillStyle = '#152244'; g.fillRect(0, 0, w, h); speckle(g, w, h, 4000, 31, .04);
+    g.fillStyle = '#1d6fe0'; g.fillRect(0, h * .42, w, 14); g.fillStyle = '#ff9a1f'; g.fillRect(0, h * .42 + 20, w, 5);
+  }));
+  o.doorTex = texture(canvasOf(128, 448, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#2457c9'); gr.addColorStop(.5, '#2e6ee8'); gr.addColorStop(1, '#1b43a0');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#0d2158'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+    g.fillStyle = '#0d2158'; for (const y0 of [34, 380]) for (let i = 0; i < 4; i++) g.fillRect(30, y0 + i * 13, 68, 5);
+    g.fillStyle = '#e8eefc'; g.fillRect(44, 108, 40, 24);
+    g.fillStyle = '#c3cbe0'; g.fillRect(w - 26, 220, 9, 44);
+  }));
+  o.door = upload(wallRaw(-.245, .245, .04, 1.92, 0));
+  o.signTex = texture(canvasOf(768, 112, (g, w, h) => {
+    g.fillStyle = '#05091c'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `italic 800 76px ${FONT}`; g.fillStyle = '#fff'; g.fillText('SOYUNMA ODASI', w / 2, h / 2 + 4, w - 40);
+  }));
+  o.sign = upload(wallRaw(-.72, .72, 2.08, 2.3, 1.36));
+  return o;
+}
+function drawLocker(sign) {
+  const o = lockerAssets || (lockerAssets = buildLocker());
+  draw(o.floor, at(0, 0, 0), M('#ffffff', .4, 50, { tex: o.tileTex, cast: false, pool: 0 }));
+  draw(o.wall, at(0, 0, 0), M('#ffffff', .1, 12, { tex: o.wallTex, cast: false, pool: 0 }));
+  if (sign) draw(o.sign, at(0, 0, 0), M('#ffffff', 0, 8, { tex: o.signTex, unlit: 1, cast: false }));
+  const body = M('#16306e', .4, 40, { pool: 0 }), door = M('#ffffff', .5, 50, { tex: o.doorTex, pool: 0 });
+  for (let i = -3; i <= 3; i++) {
+    const x = i * .52;
+    draw(GEO.box, at(x, .98, 1.3, .51, 1.96, .22), body);
+    if (i !== 1) draw(o.door, at(x, 0, 1.185), door);
+    else {
+      draw(GEO.box, at(x, .98, 1.185, .44, 1.84, .006), M('#070c1f', .1, 10, { pool: 0 }));
+      for (const y of [.55, 1.08, 1.56]) draw(GEO.box, at(x, y, 1.12, .44, .022, .13), M('#a9b6d8', .6, 40, { pool: 0 }));
+      draw(o.door, mat([.2, 0, -.98], UP, [.98, 0, .2], [x + .29, 0, .95]), door);
+      draw(GEO.soft, at(x - .07, 1.64, 1.1, .12, .07, .07), M('#ff9a1f', .3, 30, { pool: 0 }));
+      draw(GEO.cyl, at(x + .1, 1.09, 1.1, .045, .17, .045), M('#35d3ff', .9, 70, { pool: 0 }));
+      draw(GEO.sphere, at(x, .64, 1.1, .075, .075, .075), M('#f4f6fb', .3, 30, { pool: 0 }));
+    }
+  }
+  const wood = M('#b7783f', .35, 30, { pool: 0 }), metal = M('#aab3c8', .9, 60, { pool: 0 });
+  for (let k = 0; k < 3; k++) draw(GEO.soft, at(0, .45, .6 + k * .105, 1.25, .022, .045), wood);
+  for (const x of [-1, 0, 1]) for (const z of [.6, .8]) draw(GEO.cyl, at(x, 0, z, .022, .44, .022), metal);
+  draw(GEO.shoe, at(-.82, .6, .71, .26, .13, .13), M('#c4202f', .2, 16, { pool: 0 }));
+  draw(GEO.torus, mat([.12, 0, 0], [0, .09, 0], [0, 0, .12], [-.82, .72, .71]), M('#14151c', .2, 16, { pool: 0 }));
+  draw(GEO.soft, at(.72, .5, .68, .17, .03, .1), M('#f4f6fb', .05, 8, { pool: 0 }));
+  draw(GEO.cyl, at(.96, .47, .72, .038, .2, .038), M('#2fe0a0', .9, 70, { pool: 0 }));
+  draw(GEO.cyl, at(.96, .67, .72, .018, .04, .018), M('#f4f6fb', .5, 40, { pool: 0 }));
+  draw(GEO.cyl, at(0, .001, 0, .52, .012, .52), M('#0e1a3a', .5, 60, { pool: 0, cast: false }));
+  draw(GEO.torus, mat([.52, 0, 0], [0, 0, .52], [0, .1, 0], [0, .016, 0]), M('#35d3ff', 0, 8, { unlit: 1, cast: false }));
+  for (const x of [-1.25, 1.25]) {
+    draw(GEO.box, at(x, 2.42, 1.25, .8, .06, .08), M('#eaf4ff', 0, 8, { unlit: 1, cast: false }));
+    draw(unit.sprite, at(x, 2.42, 1.18, .75, .35, 1), M('#9cc8ff', 0, 8, { tex: halo(), unlit: 1, add: true, a: .5, cast: false }));
+  }
+}
+function clearTextCache() {
+  for (const t of texCache.values()) gl.deleteTexture(t);
+  texCache.clear(); mats.clear(); arenaCache.length = 0; lockerAssets = null;
+}
+/* ---------- sound ---------- */
+let AC = null, noiseBuf = null;
+function unlockAudio() {
+  if (!save.sound) return;
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      noiseBuf = AC.createBuffer(1, AC.sampleRate * 1.5, AC.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (AC.state !== 'running') AC.resume();
+  } catch (e) { AC = null; }
+}
+function tone(f0, f1, dur, type, vol, delay = 0) {
+  if (!AC || !save.sound) return;
+  const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + .02);
+}
+function noise(dur, vol, freq, q, attack = .005) {
+  if (!AC || !save.sound) return;
+  const t = AC.currentTime, src = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain();
+  src.buffer = noiseBuf; fl.type = 'bandpass'; fl.frequency.value = freq; fl.Q.value = q;
+  g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  src.connect(fl).connect(g).connect(AC.destination); src.start(t); src.stop(t + dur + .02);
+}
+const sfx = {
+  hit(p) { if (G.demo) return; tone(820 + p * 260, 380, .07, 'triangle', .35); noise(.05, .3 + p * .3, 2600, 1.2); },
+  table() { if (G.demo) return; tone(1650, 1200, .045, 'sine', .22); },
+  net() { if (G.demo) return; noise(.16, .35, 420, .8); },
+  smash() { if (G.demo) return; noise(.22, .6, 1400, .6); tone(300, 90, .18, 'sawtooth', .18); },
+  win() { tone(660, 660, .1, 'square', .09); tone(990, 990, .18, 'square', .09, .1); noise(1.3, .22, 950, .6, .25); },
+  lose() { tone(330, 300, .14, 'square', .08); tone(230, 190, .25, 'square', .08, .14); },
+  ui() { tone(700, 900, .05, 'sine', .12); },
+  coin() { tone(1200, 1200, .06, 'square', .07); tone(1800, 1800, .12, 'square', .07, .06); },
+  rankUp() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, .22, 'square', .08, i * .11)); noise(1.4, .2, 1200, .5, .3); }
+};
+
+/* ---------- match state ---------- */
+const G = {
+  demo: true, paused: false, over: false, arena: 0, t: 0, clock: 0,
+  phase: 'serve', server: 0, first: 0, score: [0, 0], lastHitter: 0, bounces: 0, serveLeg: null,
+  netTouched: false, rally: 0, decided: false, wait: 0, toss: null, smashBy: -1, spinIn: 0,
+  stats: null, shake: 0, excite: 0, intro: 1, cfg: null, looks: [null, null]
+};
+const ball = { x: 0, y: 1, z: -1.5, vx: 0, vy: 0, vz: 0, ax: 0, g: GRAV, top: 0 };
+let trail = [], popups = [], parts = [], swipeFx = null;
+
+function actor(i) {
+  return { i, sg: i ? 1 : -1, side: i ? -1 : 1, x: 0, z: (i ? 1 : -1) * 1.9, px: (i ? -.3 : .3), py: .98, pz: (i ? 1 : -1) * 1.55, swing: 1, contact: null, pending: null, react: 0, stam: 100, walk: 0, mood: 0 };
+}
+const P = [actor(0), actor(1)];
+/* the near player stays on screen; far-side balls become a backhand */
+const bodyX = (a, x) => a.i === 0 ? clamp(x - .34 * a.side, -.4, .4) : x - .36 * a.side;
+const isAI = i => G.demo || i === 1;
+
+function aiParams(i) {
+  const s = i === 0 ? .45 : G.cfg.skill;
+  const p = { s, speed: 1.5 + 2.8 * s, react: .3 - .25 * s, err: .14 - .136 * s, reach: .3 + .09 * s, T: 1, axP: .5 * s, axK: 1, corner: 0, smashY: .33, smashP: s, pow: 0 };
+  const st = i === 0 ? 'dengeli' : G.cfg.npc.style;
+  if (st === 'atak') { p.T = .93; p.err *= 1.2; p.corner = .06; p.pow = .2; }
+  if (st === 'savunma') { p.T = 1.08; p.err *= .74; p.reach += .04; p.speed *= 1.07; }
+  if (st === 'falso') { p.axP = Math.min(.9, p.axP + .4); p.axK = 1.35; }
+  if (st === 'smac') { p.smashY = .24; p.smashP = Math.min(1, s + .35); }
+  return p;
+}
+
+/* ---------- physics ---------- */
+function stepBall(b, dt) {
+  const py = b.y, pz = b.z;
+  b.vy -= b.g * dt; b.vx += b.ax * dt;
+  b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+  if ((pz < 0 && b.z >= 0) || (pz > 0 && b.z <= 0)) {
+    if (b.y < TY + NET + BR * .4 && b.y > TY - .05 && Math.abs(b.x) < HW + .16) {
+      b.z = pz < 0 ? -.03 : .03; b.vz *= -.1; b.vx *= .25; b.vy = Math.min(b.vy * .3, .15); b.ax = 0;
+      return 'net';
+    }
+  }
+  if (b.vy < 0 && b.y <= TY + BR && py >= TY + BR - .03 && Math.abs(b.x) <= HW + BR && Math.abs(b.z) <= HL + BR) {
+    b.y = TY + BR;
+    b.vy = -b.vy * (.85 - .09 * Math.abs(b.top));
+    b.vz *= 1 + .14 * b.top;
+    b.vx += b.ax * .08; b.ax *= .3; b.g = GRAV;
+    return 'bounce';
+  }
+  if (b.y <= BR && b.vy < 0) { b.y = BR; b.vy *= -.55; b.vx *= .7; b.vz *= .7; return 'floor'; }
+  return null;
+}
+function setFlight(from, target, T, top, ax) {
+  const g = GRAV * (1 + .4 * top);
+  Object.assign(ball, {
+    x: from.x, y: from.y, z: from.z, g, top, ax,
+    vx: (target.x - from.x - .5 * ax * T * T) / T,
+    vz: (target.z - from.z) / T,
+    vy: (TY + BR - from.y + .5 * g * T * T) / T
+  });
+}
+/* fault: null | 'net' | 'out' */
+function launch(from, target, T, top, ax, fault) {
+  const origin = { x: from.x, y: from.y, z: from.z };
+  if (fault === 'out') {
+    if (Math.random() < .5) target = { x: target.x, z: Math.sign(target.z) * (HL + rand(.14, .4)) };
+    else target = { x: (Math.sign(target.x) || 1) * (HW + rand(.12, .3)), z: target.z };
+  }
+  setFlight(origin, target, T, top, ax);
+  const tn = -origin.z / ball.vz;
+  if (!(tn > 0 && tn < T)) return;
+  if (fault === 'net') { ball.vy = (TY + NET * .4 - origin.y + .5 * ball.g * tn * tn) / tn; return; }
+  for (let k = 0; k < 40; k++) {
+    const t = -origin.z / ball.vz;
+    if (origin.y + ball.vy * t - .5 * ball.g * t * t > TY + NET + BR + .025) break;
+    T *= 1.035;
+    setFlight(origin, target, T, top, ax);
+  }
+}
+/* where and when the receiver can strike the ball */
+function predict(rcv) {
+  const b = Object.assign({}, ball), sg = P[rcv].sg;
+  let t = 0, bounced = false, leg = G.serveLeg;
+  for (let i = 0; i < 720; i++) {
+    const r = stepBall(b, STEP); t += STEP;
+    if (r === 'net') return null;
+    if (r === 'bounce') {
+      if (Math.sign(b.z) === sg) { if (bounced) return null; bounced = true; }
+      else if (leg) { const top = b.top; secondLeg(b, leg); b.top = top; leg = null; }
+      else return null;
+    }
+    if (bounced && (b.z * sg >= 1.5 || (b.vy < 0 && b.y <= TY + .17))) return { t: G.t + t, x: b.x, y: b.y, z: b.z };
+    if (b.y < .4) return null;
+  }
+  return null;
+}
+function secondLeg(b, leg) {
+  const g = GRAV, T = leg.T;
+  b.g = g; b.top = leg.top; b.ax = leg.ax;
+  b.vx = (leg.x - b.x - .5 * leg.ax * T * T) / T;
+  b.vz = (leg.z - b.z) / T;
+  b.vy = (TY + BR - b.y + .5 * g * T * T) / T;
+}
+
+/* ---------- flow ---------- */
+function resetPoint() {
+  G.phase = 'serve'; G.decided = false; G.netTouched = false; G.rally = 0; G.bounces = 0;
+  G.serveLeg = null; G.toss = null; G.wait = G.demo ? .6 : 1.0; G.smashBy = -1;
+  trail = [];
+  for (const a of P) { a.contact = null; a.pending = null; a.swing = 1; a.mood = 0; }
+  const a = P[G.server];
+  a.x = -.3 * a.side;
+  holdBall();
+  if (!G.demo) setHint(G.server === 0 ? 'Servis sende: yukarı kaydır ↑' : G.cfg.npc.name + ' servis atıyor');
+}
+function holdBall() {
+  const a = P[G.server];
+  Object.assign(ball, { x: a.x - .08 * a.side, y: 1.03, z: a.sg * 1.52, vx: 0, vy: 0, vz: 0, ax: 0, top: 0, g: GRAV });
+}
+function startServe(i, shot) { G.toss = { t: 0, shot, i }; if (!G.demo) setHint(''); }
+function doServe(i, shot) {
+  const a = P[i], sg = a.sg;
+  const from = { x: ball.x, y: 1.04, z: sg * 1.52 };
+  const own = { x: from.x + (shot.x - from.x) * .34, z: sg * .82 };
+  setFlight(from, own, .3, 0, 0);
+  G.serveLeg = { x: shot.x, z: -sg * shot.z, T: shot.T, top: shot.top, ax: shot.ax };
+  ball.top = 0;
+  G.phase = 'rally'; G.lastHitter = i; G.bounces = 0; G.rally = 1;
+  a.swing = 0;
+  sfx.hit(.3);
+  plan(1 - i);
+}
+function plan(rcv) {
+  const a = P[rcv];
+  a.pending = null; a.contact = predict(rcv);
+  a.react = isAI(rcv) ? aiParams(rcv).react : .05;
+  P[1 - rcv].contact = null;
+}
+function strike(i, from, shot) {
+  const a = P[i];
+  const fx = { x: from.x, y: Math.max(from.y, TY - .05), z: from.z };
+  launch(fx, { x: shot.x, z: -a.sg * shot.z }, shot.T, shot.top, shot.ax, shot.fault);
+  G.lastHitter = i; G.bounces = 0; G.serveLeg = null; G.netTouched = false; G.rally++;
+  a.swing = 0; a.pending = null; a.contact = null;
+  G.smashBy = shot.smash ? i : -1;
+  const cost = 2.5 + shot.pow * 6 - (i === 0 ? stat('kondisyon') * .35 : aiParams(1).s * 3);
+  a.stam = Math.max(10, a.stam - Math.max(1, cost));
+  if (shot.smash) { sfx.smash(); G.shake = .25; burst(from, '#ffd21f', 16); }
+  else { sfx.hit(shot.pow); burst(from, '#ffffff', 5); }
+  if (!G.demo) G.stats.max = Math.max(G.stats.max, G.rally);
+  plan(1 - i);
+}
+function aiShot(i, c) {
+  const a = P[i], o = P[1 - i], prm = aiParams(i), s = prm.s;
+  const inSpeed = Math.hypot(ball.vx, ball.vz);
+  const gap = Math.abs(a.x - (c.x - .36 * a.side));
+  if (gap > prm.reach) return null;
+  let err = prm.err + Math.max(0, inSpeed - 3.6 - 1.1 * s) * .1 * (1.2 - s) + Math.abs(G.spinIn) * .05 * (1.3 - s) + gap * .22;
+  if (G.smashBy === 1 - i) err += .52 - .36 * s;
+  const fresh = .75 + .25 * a.stam / 100;
+  const away = o.x > .05 ? -1 : o.x < -.05 ? 1 : pick([-1, 1]);
+  let x = Math.random() < .25 + .6 * s ? away * clamp(rand(.2, .24 + .4 * s) + prm.corner, .1, .66) : rand(-.4, .4);
+  const weak = Math.random() < err * .9 + .04;
+  let T = lerp(.82, .47, s) * prm.T * rand(.94, 1.12) / fresh;
+  let z = rand(.65, .9 + .3 * s);
+  let top = rand(0, .35 * s), ax = Math.random() < prm.axP ? pick([-1, 1]) * rand(.5, 1.6 * s + .5) * prm.axK : 0;
+  let pow = s * .7 + prm.pow, smash = false;
+  if (weak) { T = rand(.95, 1.1); z = rand(.45, .75); top = 0; ax = 0; x *= .5; pow = .1; }
+  else if (c.y > TY + prm.smashY && Math.random() < prm.smashP) { T = .45; smash = true; pow = 1; z = rand(.85, 1.1); }
+  const fault = Math.random() < err ? (Math.random() < .55 ? 'net' : 'out') : null;
+  return { x, z, T, top, ax, pow, smash, fault };
+}
+/* swipe -> shot */
+function shotFromSwipe(sw, c, quality, gap) {
+  const chop = sw.dy > 0;
+  const x = clamp(Math.atan2(sw.dx, Math.abs(sw.dy)) / .65, -1.12, 1.12) * .65;
+  const len = clamp(sw.len / (cam.H * .3), 0, 1.1);
+  const power = clamp((sw.speed - .35) / 2.1, 0, 1);
+  const fresh = .76 + .24 * P[0].stam / 100;
+  let z = .5 + len * .7;
+  let T = lerp(.86, .53, power) / ((1 + stat('guc') * .018) * fresh);
+  let top = chop ? -.75 : power > .55 ? .55 : .12;
+  let ax = 0;
+  if (Math.abs(sw.bow) > 12) ax = -Math.sign(sw.bow) * clamp((Math.abs(sw.bow) - 12) / 55, 0, 1) * (1.5 + stat('falso') * .16);
+  let smash = false;
+  if (c && c.y > TY + .33 && !chop && power > .5) { smash = true; T = .43 / (1 + stat('guc') * .014); top = .4; }
+  const ctl = 1 - Math.min(.75, stat('kontrol') * .055);
+  let noiseAmt = 0, risk = 0;
+  if (quality === 'perfect') { T *= .93; }
+  else if (quality === 'good') { noiseAmt = .06; risk = .02 + power * .03; }
+  else { noiseAmt = .16; risk = .17 + power * .2; T *= 1.08; smash = false; }
+  /* fast and spinning incoming balls are harder to control */
+  if (c && quality !== 'perfect') risk += Math.max(0, (c.speed || 0) - 4) * .11 + Math.abs(c.spin || 0) * .05;
+  else if (c) risk += Math.max(0, (c.speed || 0) - 4.6) * .06 + Math.abs(c.spin || 0) * .02;
+  noiseAmt += (gap || 0) * .3; risk = (risk + (gap || 0) * .4) * ctl;
+  noiseAmt *= ctl;
+  const nx = x + rand(-1, 1) * noiseAmt;
+  z += rand(-1, 1) * noiseAmt;
+  const fault = Math.random() < risk ? (Math.random() < .5 ? 'net' : 'out') : null;
+  return { x: nx, z: clamp(z, .42, 1.28), T, top, ax, pow: smash ? 1 : power, smash, fault };
+}
+function playerHit() {
+  const a = P[0], c = a.contact, pend = a.pending;
+  const d = pend.at - c.t;
+  const q = d >= -.22 && d <= .07 ? 'perfect' : d >= -.45 && d <= .12 ? 'good' : d < 0 ? 'early' : 'late';
+  const gap = Math.max(0, Math.abs(a.x - bodyX(a, ball.x)) - .28);
+  const shot = shotFromSwipe(pend.sw, { y: ball.y, speed: Math.hypot(ball.vx, ball.vz), spin: ball.ax }, q, gap);
+  const at2 = proj(ball.x, ball.y + .25, ball.z);
+  if (gap > .12) popup('UZAK!', at2.x, at2.y, '#ff9a1f', 30);
+  else if (shot.smash) popup('SMAÇ!', at2.x, at2.y, '#ffd21f', 42);
+  else popup({ perfect: 'MÜKEMMEL', good: 'İYİ', early: 'ERKEN', late: 'GEÇ' }[q], at2.x, at2.y, q === 'perfect' ? '#ffd21f' : q === 'good' ? '#ffffff' : '#ff9a1f', q === 'perfect' ? 34 : 28);
+  if (q === 'perfect') G.stats.perfect++;
+  if (shot.smash) G.stats.smash++;
+  G.spinIn = shot.ax + shot.top;
+  setHint('');
+  strike(0, ball, shot);
+}
+function point(winner) {
+  if (G.decided) return;
+  G.decided = true; G.phase = 'point'; G.wait = G.demo ? 1.0 : 1.6;
+  for (const a of P) { a.contact = null; a.pending = null; }
+  P[winner].mood = 1; P[1 - winner].mood = -1;
+  if (G.demo) return;
+  G.score[winner]++;
+  G.excite = 1;
+  let title, sub = '';
+  const faultBy = winner === 0 ? 1 : 0;
+  const hitterFault = G.lastHitter === faultBy && G.bounces === 0;
+  if (hitterFault) sub = G.netTouched ? 'FİLE' : 'AUT';
+  if (winner === 0) {
+    title = 'SAYI!';
+    if (!hitterFault) sub = G.rally === 1 ? 'ACE' : G.smashBy === 0 ? 'SMAÇ' : G.rally >= 8 ? G.rally + ' VURUŞLUK RALLİ' : '';
+    else sub = 'RAKİP: ' + sub;
+    if (!hitterFault && G.rally === 1) G.stats.aces++;
+    sfx.win(); burst({ x: 0, y: 1.3, z: .4 }, '#35d3ff', 46);
+  } else {
+    title = 'RAKİBİN SAYISI';
+    if (!hitterFault) sub = 'KAÇIRDIN';
+    sfx.lose();
+  }
+  popup(title, cam.W / 2, cam.H * .34, winner === 0 ? '#35d3ff' : '#ff5a6a', title.length > 8 ? 34 : 56, 1.35);
+  if (sub) popup(sub, cam.W / 2, cam.H * .34 + 40, '#ffffff', 22, 1.35);
+  updateHud();
+}
+function afterPoint() {
+  const [a, b] = G.score, T = G.demo ? 7 : G.cfg.target;
+  if (!G.demo && (a >= T || b >= T) && Math.abs(a - b) >= 2) { G.over = true; setHint(''); return onMatchEnd(a > b); }
+  const n = a + b;
+  const deuce = a >= T - 1 && b >= T - 1;
+  if (G.demo) G.server = 1 - G.server;
+  else G.server = deuce ? (G.first + n) % 2 : (G.first + Math.floor(n / 2)) % 2;
+  for (const p of P) p.stam = Math.min(100, p.stam + 22);
+  updateHud();
+  resetPoint();
+  if (!G.demo) {
+    if (a >= T - 1 && a > b) popup('MAÇ SAYISI', cam.W / 2, cam.H * .34, '#ffd21f', 34, 1.1);
+    else if (b >= T - 1 && b > a) popup('RAKİBE MAÇ SAYISI', cam.W / 2, cam.H * .34, '#ff5a6a', 28, 1.1);
+  }
+}
+function onEvent(r) {
+  if (r === 'net') { G.netTouched = true; sfx.net(); return; }
+  if (r === 'floor') { if (!G.decided && G.phase === 'rally') judgeOut(); return; }
+  if (r !== 'bounce') return;
+  sfx.table();
+  burst({ x: ball.x, y: TY + .01, z: ball.z }, 'rgba(255,255,255,.85)', 3);
+  if (G.decided || G.phase !== 'rally') return;
+  const side = ball.z < 0 ? 0 : 1;
+  if (G.serveLeg) {
+    if (side === G.lastHitter) { secondLeg(ball, G.serveLeg); G.serveLeg = null; }
+    else point(1 - G.lastHitter);
+    return;
+  }
+  if (side === G.lastHitter) point(1 - G.lastHitter);
+  else { G.bounces++; if (G.bounces >= 2) point(G.lastHitter); }
+}
+function judgeOut() { point(G.bounces === 0 ? 1 - G.lastHitter : G.lastHitter); }
+
+function tick() {
+  G.t += STEP;
+  if (G.phase === 'serve') {
+    if (G.toss) {
+      const to = G.toss; to.t += STEP;
+      holdBall(); ball.y = 1.03 + Math.sin(Math.PI * Math.min(to.t / .45, 1)) * .34;
+      if (to.t >= .45) { G.toss = null; doServe(to.i, to.shot); }
+    } else {
+      holdBall();
+      if (isAI(G.server) && G.intro >= 1) {
+        G.wait -= STEP;
+        if (G.wait <= 0) {
+          const s = aiParams(G.server).s;
+          startServe(G.server, { x: rand(-.5, .5) * (.5 + s * .6), z: rand(.55, 1.0), T: lerp(.74, .52, s) * rand(.95, 1.1), top: rand(0, .3 * s), ax: Math.random() < aiParams(G.server).axP ? pick([-1, 1]) * rand(.4, 1.4) : 0 });
+        }
+      }
+    }
+    return;
+  }
+  onEvent(stepBall(ball, STEP));
+  if (G.phase === 'point') { G.wait -= STEP; if (G.wait <= 0) afterPoint(); return; }
+  if (ball.y < TY - .14 || Math.abs(ball.z) > 3.2 || Math.abs(ball.x) > 2.6) { judgeOut(); return; }
+
+  const rcv = 1 - G.lastHitter, a = P[rcv], c = a.contact;
+  if (!c) return;
+  if (isAI(rcv)) {
+    if (G.t >= c.t) {
+      const shot = aiShot(rcv, c);
+      if (shot) { G.spinIn = shot.ax + shot.top; strike(rcv, ball, shot); }
+      else a.contact = null;
+    }
+  } else {
+    if (a.pending && G.t >= c.t) playerHit();
+    else if (G.t > c.t + .17) a.contact = null;
+  }
+}
+function moveActors(dt) {
+  for (const a of P) {
+    const c = a.contact;
+    const speed = isAI(a.i) ? aiParams(a.i).speed * (.8 + .2 * a.stam / 100) : 2.5 + stat('ceviklik') * .17;
+    let tx = c ? bodyX(a, c.x) : a.x * .5 - .12 * a.side;
+    if (G.phase === 'serve' && G.server === a.i) tx = a.x;
+    if (c && a.react > 0) { a.react -= dt; tx = a.x; }
+    const dx = clamp(tx - a.x, -speed * dt, speed * dt);
+    a.x += dx; a.walk += Math.abs(dx) * 9;
+    let gx = a.x + .36 * a.side, gy = .98, gz = a.sg * 1.6;
+    if (c) {
+      const k = clamp(1 - (c.t - G.t - .08) / .4, 0, 1);
+      gx = lerp(gx, clamp(c.x, a.x - .75, a.x + .75), k);
+      gy = lerp(gy, clamp(c.y, TY, 1.45), k);
+      gz = lerp(gz, c.z + a.sg * .04, k);
+    }
+    if (G.phase === 'serve' && G.server === a.i) { gy = .96; gz = a.sg * 1.55; }
+    const e = a.swing < 1 ? 1 : Math.min(1, dt * 14);
+    if (a.swing >= .55) { a.px += (gx - a.px) * e; a.py += (gy - a.py) * e; a.pz += (gz - a.pz) * e; }
+    a.swing = Math.min(1, a.swing + dt * 3.6);
+    const bz = a.sg * clamp(Math.abs(a.pz) + .36, 1.7, 2.05);
+    a.z += (bz - a.z) * Math.min(1, dt * 8);
+  }
+}
+
+/* ---------- effects (2D overlay) ---------- */
+function popup(text, x, y, color, size, life = .9) { popups.push({ text, x, y, color, size, life, t: 0 }); }
+function burst(p, color, n) {
+  if (G.demo || VIEW !== 'arena') return;
+  const q = proj(p.x, p.y, p.z);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, v = rand(30, n > 20 ? 260 : 120);
+    parts.push({ x: q.x, y: q.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: rand(.25, n > 20 ? .9 : .4), color, r: rand(1.5, 3.5) });
+  }
+}
+
+/* ---------- cameras ---------- */
+const cv = $('cv'), ctx = cv.getContext('2d');
+let VIEW = 'arena', DPR = 1, quality = 2, perfN = 0, perfT = 0, camNow = null, roomYaw = 0, roomCheer = 0, tryOn = null;
+function preset(name, time) {
+  const W = cam.W, H = cam.H;
+  const s = Math.sin(34 * Math.PI / 180), c = Math.cos(34 * Math.PI / 180);
+  if (name === 'game') { const cx = P[0].x * .2, eye = [cx, 2.7, -3]; return { eye, tgt: [cx, 2.7 - s, -3 + c], F: Math.min(W * 1.46, H * .72), cy: H * (H < 700 ? .487 : .47) }; }
+  if (name === 'intro') return { eye: [3.1, 2.0, -1.7], tgt: [0, .9, .5], F: Math.min(W * 1.2, H * .64), cy: H * .46 };
+  if (name === 'lobby') { const a = Math.sin(time * .17) * .24; return { eye: [Math.sin(a) * 4.4, 2.35, .4 - Math.cos(a) * 4.4], tgt: [0, .9, .3], F: Math.min(W * 1.42, H * .7), cy: H * .34 }; }
+  if (name === 'room') return { eye: [0, 1.3, -3.3], tgt: [0, .94, 0], F: Math.min(W * 1.62, H * .74), cy: H * .295 };
+  return { eye: [0, 1.6, -2.25], tgt: [0, 1.45, 0], F: Math.min(W * 1.7, H * .8), cy: H * .25 };
+}
+function updateCamera(dt, time) {
+  let name = VIEW === 'room' ? 'room' : VIEW === 'profile' ? 'profile' : G.demo ? 'lobby' : 'game';
+  let want = preset(name, time);
+  if (name === 'game' && G.intro < 1) {
+    G.intro = Math.min(1, G.intro + dt / 1.7);
+    const k = G.intro * G.intro * (3 - 2 * G.intro), from = preset('intro', time);
+    want = { eye: mix3(from.eye, want.eye, k), tgt: mix3(from.tgt, want.tgt, k), F: lerp(from.F, want.F, k), cy: lerp(from.cy, want.cy, k) };
+    camNow = Object.assign({ name }, want);
+  }
+  const scene = VIEW === 'arena' ? 'a' : 'r';
+  if (!camNow || camNow.scene !== scene || (camNow.name !== name && name === 'game')) camNow = Object.assign({ name, scene }, want);
+  const k = name === 'game' && G.intro >= 1 ? 1 : 1 - Math.exp(-dt * 7);
+  camNow.eye = mix3(camNow.eye, want.eye, k); camNow.tgt = mix3(camNow.tgt, want.tgt, k);
+  camNow.F = lerp(camNow.F, want.F, k); camNow.cy = lerp(camNow.cy, want.cy, k);
+  camNow.name = name; camNow.scene = scene;
+  lookFrom(camNow.eye, camNow.tgt);
+  const sx = G.shake > 0 ? rand(-1, 1) * G.shake * 22 : 0;
+  G.shake = Math.max(0, G.shake - dt);
+  cam.F = camNow.F; cam.cx = cam.W / 2 + sx; cam.cy = camNow.cy;
+}
+
+/* ---------- poses ---------- */
+function matchPose(a) {
+  const you = a.i === 0, scale = you ? .92 : 1.08, f = -a.sg;
+  const h = a.side * (you ? 1 : -1);
+  const F = [0, 0, f], R = [f, 0, 0];
+  const sw = a.swing < 1 ? Math.sin(Math.PI * a.swing) : 0;
+  const cheering = a.mood > 0 && G.phase === 'point', sad = a.mood < 0 && G.phase === 'point' ? 1 : 0;
+  const hop = cheering ? Math.abs(Math.sin(G.t * 9)) * .12 : 0;
+  const bob = Math.sin(G.t * 7 + a.i * 2) * .008;
+  const L = (rx, y, fz) => [a.x + (R[0] * rx + F[0] * fz) * scale, y * scale + hop, a.z + (R[2] * rx + F[2] * fz) * scale];
+  const k = clamp((a.px - a.x) * a.side / .16, -1, 1);
+  let axis = norm([a.side * .62 * k, .76 - sw * .2, f * (.12 + sw * .55)]);
+  let normal = norm([-a.side * sw * .25, .1 + sw * .2, f]);
+  let hand = mad([a.px - a.side * sw * .1, a.py + sw * .17 - .02 + bob, a.pz + f * sw * .17], axis, -.13 * scale);
+  let free = L(-h * .31, 1.0 + bob, .27);
+  let wind = 0;
+  if (a.contact) wind = clamp(1 - (a.contact.t - G.t) / .45, 0, 1);
+  let twist = sw > 0 ? -h * .55 * sw : h * .38 * wind;
+  if (G.phase === 'serve' && G.server === a.i) {
+    free = [ball.x, (G.toss ? 1.03 : ball.y) - .06, ball.z + a.sg * .02];
+    if (G.toss) {
+      const t = clamp(G.toss.t / .45, 0, 1), e = t * t;
+      hand = mix3(hand, [ball.x + a.side * .09, .94, ball.z + a.sg * .02], e);
+      axis = norm(mix3(axis, [-a.side * .35, .85, f * .2], e));
+    }
+  }
+  if (cheering) { free = L(-h * .34, 1.88, .04); hand = L(h * .36, 1.72, .1); axis = [0, 1, 0]; normal = F; twist = 0; }
+  if (sad) { free = L(-h * .27, .8, .05); hand = L(h * .3, .76, .16); axis = norm([a.side * .2, -.85, f * .3]); twist = 0; }
+  return {
+    x: a.x, y: hop + bob * .5, z: a.z, F, scale, crouch: cheering ? .25 : sad ? .35 : 1, twist, sad, side: h, hand, free,
+    walk: a.walk, axis, normal, look: G.looks[a.i], showSide: you ? -1 : 1, happy: cheering
+  };
+}
+function roomPose(time) {
+  const h = save.hand === 'sol' ? -1 : 1, F = [Math.sin(roomYaw), 0, -Math.cos(roomYaw)], R = norm(cross(UP, F));
+  const breathe = Math.sin(time * 2) * .006;
+  const L = (rx, y, fz) => [R[0] * rx + F[0] * fz, y, R[2] * rx + F[2] * fz];
+  const up = roomCheer > 0 ? Math.sin(Math.PI * (1 - roomCheer)) : 0;
+  const hand = mix3(L(h * .31, .9 + breathe, .2), L(h * .32, 1.2, .3), up);
+  return {
+    x: 0, y: 0, z: 0, F, scale: 1, crouch: .06, twist: 0, sad: 0, side: h, hand, free: L(-h * .3, .84 + breathe, .03),
+    walk: time * .2, axis: norm(add(mul(R, h * .45), add([0, .8, 0], mul(F, .25)))), normal: F, look: myLook(tryOn), showSide: 1, happy: up > .4
+  };
+}
+
+/* ---------- render ---------- */
+function drawBall() {
+  const d = dot(sub([ball.x, ball.y, ball.z], cam.eye), cam.f);
+  const r = Math.max(BR * 1.2, 5.2 * d / cam.F);
+  const onT = Math.abs(ball.x) <= HW && Math.abs(ball.z) <= HL && ball.y >= TY - .02;
+  const gy = onT ? TY + .003 : .004, hgt = Math.max(0, ball.y - gy);
+  if (!unit.blob) unit.blob = upload(planeRaw(-1, 1, -1, 1));
+  const br = r * (2.2 + hgt * 1.4);
+  draw(unit.blob, at(ball.x, gy, ball.z, br, 1, br), M('#000000', 0, 8, { tex: halo(), unlit: 1, a: Math.round(clamp(.85 - hgt * .5, .3, .85) * 10) / 10, cast: false }));
+  draw(GEO.ball, at(ball.x, ball.y, ball.z, r, r, r), M('#ffa21f', .55, 40, { emis: .75, cast: false, pool: 0 }));
+  draw(unit.sprite, frameAt([ball.x, ball.y, ball.z], cam.r, cam.u, cam.f, r * 3, r * 3, 1), M('#ffb02e', 0, 8, { tex: halo(), unlit: 1, add: true, a: .5, cast: false }));
+  if (G.phase !== 'serve') {
+    const col = G.smashBy >= 0 ? '#ff6a1a' : Math.abs(ball.ax) > .5 ? '#4fe4ff' : '#ffd98a';
+    for (let i = 1; i < trail.length - 1; i++) {
+      const q = i / trail.length, p = trail[i], n = trail[i + 1];
+      if (vlen(sub(n, p)) < .5) draw(taper(1.25), bone(p, n, r * q * .7), M(col, 0, 8, { unlit: 1, add: true, a: Math.ceil(q * 4) / 12, cast: false }));
+    }
+  }
+}
+function renderScene(time) {
+  begin();
+  if (VIEW === 'arena') {
+    setLight([0, .5, .35], 4.5);
+    drawArena(G.arena, G.excite * .09, false);
+    drawBall();
+    drawTable(G.arena);
+    drawHuman(matchPose(P[1]));
+    drawHuman(matchPose(P[0]));
+    flush(rgb('#05081a'), [0, 0, 0], time);
+  } else {
+    setLight([0, .9, .3], 2.2);
+    drawLocker(VIEW === 'room');
+    drawHuman(roomPose(time));
+    flush(rgb('#0a1230'), [0, 0, 0], time);
+  }
+}
+function drawTiming() {
+  const a = P[0], c = a.contact;
+  if (!c || G.phase !== 'rally') return;
+  const left = c.t - G.t;
+  if (left > .8) return;
+  const q = proj(c.x, c.y, c.z);
+  const inWin = left <= .22 && left >= -.07;
+  ctx.strokeStyle = inWin ? '#4ee07a' : 'rgba(255,255,255,.75)';
+  ctx.lineWidth = inWin ? 4 : 2;
+  ctx.beginPath(); ctx.arc(q.x, q.y, 17 + Math.max(0, left) * 70, 0, 6.29); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(q.x, q.y, 17, 0, 6.29); ctx.stroke();
+}
+function drawOverlay(dt) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (VIEW !== 'arena' || G.demo) return;
+  drawTiming();
+  for (const p of parts) {
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt;
+    if (p.life > 0) { ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * .7, 0, 6.29); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1; parts = parts.filter(p => p.life > 0);
+  if (swipeFx) {
+    if (swipeFx.done) swipeFx.fade -= dt * 3.5;
+    const pts = swipeFx.pts.slice(-24);
+    ctx.lineCap = 'round';
+    for (let i = 1; i < pts.length; i++) {
+      ctx.strokeStyle = `rgba(53,211,255,${(i / pts.length) * Math.max(0, swipeFx.fade) * .85})`;
+      ctx.lineWidth = 2 + 9 * i / pts.length;
+      ctx.beginPath(); ctx.moveTo(pts[i - 1].x, pts[i - 1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
+    }
+    if (swipeFx.fade <= 0) swipeFx = null;
+  }
+  for (const p of popups) {
+    p.t += dt;
+    const k = Math.min(1, p.t / .14), sc = .6 + .4 * k + (k < 1 ? .15 : 0);
+    ctx.globalAlpha = clamp((p.life - p.t) * 4, 0, 1);
+    ctx.font = `italic 800 ${Math.round(p.size * sc)}px ${FONT}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    const w = ctx.measureText(p.text).width;
+    const x = clamp(p.x, w / 2 + 10, cam.W - w / 2 - 10), y = p.y - p.t * 18;
+    ctx.lineWidth = p.size * .2; ctx.strokeStyle = 'rgba(4,12,30,.85)'; ctx.strokeText(p.text, x, y);
+    ctx.fillStyle = p.color; ctx.fillText(p.text, x, y);
+  }
+  ctx.globalAlpha = 1; popups = popups.filter(p => p.t < p.life);
+}
+function resize() {
+  const r = cv.getBoundingClientRect();
+  const W = r.width || 390, H = r.height || 760;
+  DPR = Math.min(window.devicePixelRatio || 1, quality);
+  if (cam.W === W && cam.H === H && cv.width === Math.round(W * DPR)) return;
+  cam.W = W; cam.H = H;
+  cv.width = glc.width = Math.round(W * DPR); cv.height = glc.height = Math.round(H * DPR);
+  camNow = null;
+}
+
+/* ---------- loop ---------- */
+let last = 0, acc = 0, stamShown = '';
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = clamp((now - last) / 1000 || 0, 0, .05); last = now;
+  perfT += dt; perfN++;
+  if (perfN >= 120) {
+    if (perfT / perfN > .023 && quality > 1.3) { quality -= .35; resize(); }
+    perfN = 0; perfT = 0;
+  }
+  if (VIEW === 'arena' && !G.paused && !G.over) {
+    let speed = 1;
+    const c = P[0].contact;
+    if (!G.demo && c && !P[0].pending && G.phase === 'rally') {
+      const left = c.t - G.t;
+      if (left < .38 && left > -.1) speed = clamp(.62 + G.cfg.skill * .3, .62, .92);
+    }
+    acc += dt * speed;
+    while (acc >= STEP && !G.over) { tick(); acc -= STEP; }
+    moveActors(dt * speed);
+    trail.push([ball.x, ball.y, ball.z]); if (trail.length > 9) trail.shift();
+  } else if (G.over) { for (const a of P) a.swing = 1; G.t += dt; }
+  G.excite = Math.max(0, G.excite - dt * .6);
+  roomCheer = Math.max(0, roomCheer - dt * 1.3);
+  updateCamera(G.paused ? 0 : dt, now / 1000);
+  renderScene(now / 1000);
+  drawOverlay(G.paused ? 0 : dt);
+  const s = Math.round(P[0].stam) + ',' + Math.round(P[1].stam);
+  if (s !== stamShown) {
+    stamShown = s;
+    P.forEach((p, i) => { const el = $('st' + i); el.style.width = p.stam + '%'; el.style.background = p.stam > 55 ? 'var(--good)' : p.stam > 30 ? 'var(--cta)' : 'var(--them)'; });
+  }
+}
+
+/* ---------- input ---------- */
+let touch = null;
+const at2d = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, t: e.timeStamp }; };
+cv.addEventListener('pointerdown', e => {
+  unlockAudio();
+  if (touch || G.paused) return;
+  if (VIEW === 'arena' && (G.demo || G.over)) return;
+  e.preventDefault();
+  touch = { id: e.pointerId, pts: [at2d(e)] };
+  if (VIEW === 'arena') swipeFx = { pts: touch.pts, fade: 1, done: false };
+  try { cv.setPointerCapture(e.pointerId); } catch (err) { }
+});
+cv.addEventListener('pointermove', e => {
+  if (!touch || e.pointerId !== touch.id) return;
+  const p = at2d(e);
+  if (VIEW !== 'arena') roomYaw -= (p.x - touch.pts[touch.pts.length - 1].x) * .013;
+  touch.pts.push(p);
+});
+function release(e) {
+  unlockAudio();
+  if (!touch || e.pointerId !== touch.id) return;
+  const pts = touch.pts; if (e.type === 'pointerup') pts.push(at2d(e));
+  touch = null; if (swipeFx) swipeFx.done = true;
+  if (VIEW !== 'arena') return;
+  const sw = readSwipe(pts);
+  if (sw) onSwipe(sw);
+}
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+function readSwipe(pts) {
+  const p0 = pts[0], p1 = pts[pts.length - 1];
+  const dx = p1.x - p0.x, dy = p1.y - p0.y, len = Math.hypot(dx, dy);
+  if (len < 24) return null;
+  let start = p0.t;
+  for (let i = 1; i < pts.length; i++) if (Math.hypot(pts[i].x - p0.x, pts[i].y - p0.y) > 10) { start = pts[i - 1].t; break; }
+  const speed = len / Math.max(40, p1.t - start);
+  let bow = 0;
+  for (const p of pts) { const c = ((p.x - p0.x) * dy - (p.y - p0.y) * dx) / len; if (Math.abs(c) > Math.abs(bow)) bow = c; }
+  if (dy < 0) bow = -bow; /* positive = path bulges to the right */
+  return { dx, dy, len, speed, bow };
+}
+function onSwipe(sw) {
+  if (G.demo || G.paused || G.over) return;
+  if (G.phase === 'serve') {
+    if (G.server === 0 && !G.toss) {
+      if (sw.dy > -20) { setHint('Servis için yukarı doğru kaydır ↑'); return; }
+      G.intro = 1;
+      const s = shotFromSwipe(sw, null, 'perfect', 0);
+      startServe(0, { x: clamp(s.x, -.64, .64), z: clamp(s.z, .5, 1.18), T: clamp(s.T, .48, .8), top: s.top, ax: s.ax });
+    }
+    return;
+  }
+  if (G.phase === 'rally' && G.lastHitter === 1 && P[0].contact) {
+    /* the first real swipe counts, so spamming cannot buy perfect timing */
+    const old = P[0].pending;
+    if (old && P[0].contact.t - old.at < .6) return;
+    P[0].pending = { sw, at: G.t };
+    if (G.t >= P[0].contact.t) playerHit();
+  }
+}
+function setHint(t) { const h = $('hint'); h.textContent = t; h.hidden = !t; }
+function updateHud() {
+  $('s0').textContent = G.score[0]; $('s1').textContent = G.score[1];
+  $('myName').textContent = save.name;
+  $('oppName').textContent = G.cfg.npc.name;
+  $('meta').textContent = G.cfg.mode === 'ranked' ? `${G.cfg.npc.name} rütbesi: ${rankOf(G.cfg.oppRating).name} · ${G.cfg.target} sayı` : `${ARENAS[G.arena].name} · ${G.cfg.target} sayı`;
+}
+function setupMatch(cfg) {
+  G.cfg = cfg; G.demo = false; G.paused = false; G.over = false; G.arena = cfg.arena; G.score = [0, 0];
+  G.first = Math.random() < .5 ? 0 : 1; G.server = G.first; G.stats = { max: 0, perfect: 0, smash: 0, aces: 0 };
+  G.intro = 0; G.excite = 0;
+  G.looks = [myLook(), npcLook(cfg.npc)];
+  popups = []; parts = []; touch = null; swipeFx = null; VIEW = 'arena';
+  P[0].side = save.hand === 'sol' ? -1 : 1;
+  for (const p of P) { p.stam = 100; p.x = 0; p.walk = 0; }
+  updateHud(); resetPoint();
+}
+function setupDemo(arena) {
+  const npc = pick(NPCS);
+  G.cfg = { mode: 'demo', arena, npc, skill: .5, target: 7, oppRating: 900 };
+  G.demo = true; G.paused = false; G.over = false; G.arena = arena; G.server = 0; G.intro = 1;
+  G.looks = [myLook(), npcLook(npc)];
+  popups = []; parts = []; swipeFx = null; touch = null;
+  P[0].side = save.hand === 'sol' ? -1 : 1;
+  for (const p of P) { p.stam = 100; p.x = 0; }
+  resetPoint();
+}
+/* ---------- menus ---------- */
+const SPEAKER = on => `<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/>${on ? '<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`;
+const COIN = '<span class="coin"></span>';
+let TAB = 'play', CAT = 'shirt', timers = [];
+
+const skillFor = r => clamp(.05 + r / 2400 * .92, .04, 1);
+const arenaFor = r => [0, 0, 1, 1, 2, 2, 3, 4, 4][clamp(Math.floor(r / 300), 0, 8)];
+const myRating = () => save.ranked.placed >= 5 ? save.ranked.rating : null;
+
+function modal(html) { $('box').innerHTML = html; $('modal').hidden = !html; $('box').scrollTop = 0; }
+function on(id, fn) { const el = $(id); if (el) el.addEventListener('click', () => { unlockAudio(); sfx.ui(); fn(); }); }
+function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+function cancelTimers() { timers.forEach(clearTimeout); timers = []; }
+
+function refresh() {
+  $('coins').textContent = save.coins;
+  $('lv').textContent = save.level;
+  $('xpBar').style.width = Math.min(100, save.xp / xpNeed(save.level) * 100) + '%';
+  $('snd').innerHTML = SPEAKER(save.sound);
+  document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === save.mode));
+  $('rankedBox').hidden = save.mode !== 'ranked';
+  $('tourBox').hidden = save.mode !== 'tour';
+  /* ranked card */
+  const rk = save.ranked, r = myRating(), k = rankOf(r);
+  $('rkBadge').innerHTML = badge(r, 78);
+  $('rkName').textContent = k.name;
+  $('rkName').style.color = k.tier >= 0 ? TIERS[k.tier].c : '';
+  $('rkBar').style.width = (r == null ? rk.placed * 20 : k.tier === 8 ? 100 : k.rr) + '%';
+  $('rkSub').textContent = r == null ? `Yerleştirme maçları: ${rk.placed}/5` : `${k.rr} RR${rk.streak >= 3 ? ' · ' + rk.streak + ' maçlık seri' : ''}`;
+  $('goRankSub').textContent = r == null ? '5 maç sonunda rütben belli olur' : 'Seviyene yakın rakip · 7 sayı';
+  /* tournament card */
+  document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.t === save.target));
+  document.querySelectorAll('.arena').forEach((el, i) => el.classList.toggle('sel', i === save.arena));
+  const A = ARENAS[save.arena], go = $('go');
+  const locked = save.trophies < A.need, poor = save.coins < A.entry;
+  go.disabled = locked || poor;
+  go.firstChild.textContent = locked ? 'Kilitli' : poor ? 'Altın yetersiz' : 'Turnuva maçı';
+  $('goSub').textContent = locked ? `${A.need} kupa gerekiyor` : poor ? 'Mahalle Salonu ücretsiz' : `Rakip ${A.boss} · ${A.entry ? 'giriş ' + A.entry + ' altın' : 'ücretsiz'}`;
+  $('trophies').textContent = save.trophies;
+  /* new items dot */
+  $('roomDot').hidden = !ITEMS.some(it => it.unlock && !it.unlock.coin && owns(it) && !save.seenItems.includes(it.id));
+}
+function buildArenas() {
+  const box = $('arenas'); box.innerHTML = '';
+  ARENAS.forEach((A, i) => {
+    const b = document.createElement('button');
+    b.className = 'arena'; b.style.background = `linear-gradient(135deg,${A.card[0]},${A.card[1]})`;
+    b.innerHTML = `<span class="nm disp">${A.name}</span><span class="op">Rakip: ${A.boss} · ${'★'.repeat(i + 1)}${'☆'.repeat(4 - i)}</span><span class="row"><span>Giriş: ${A.entry || 'Ücretsiz'}</span><span>Ödül: ${A.prize} altın</span></span>` + (save.trophies < A.need ? `<span class="lock">🔒 ${A.need} kupada açılır</span>` : '');
+    b.addEventListener('click', () => { sfx.ui(); chooseArena(i, true); });
+    box.appendChild(b);
+  });
+}
+function chooseArena(i, scroll) {
+  save.arena = i; persist();
+  if (G.demo && save.mode === 'tour') G.arena = i;
+  refresh();
+  if (scroll) { const box = $('arenas'), el = box.children[i]; if (el) box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2, behavior: 'smooth' }); }
+}
+const lobbyArena = () => save.mode === 'tour' ? save.arena : arenaFor(myRating() ?? save.ranked.est);
+
+/* ---------- locker room ---------- */
+function icon(it) {
+  const c = it.c, c2 = it.c2 || 'rgba(255,255,255,.55)';
+  const wrap = s => `<svg viewBox="0 0 40 32" width="44" height="35">${s}</svg>`;
+  const line = 'stroke="rgba(255,255,255,.6)" stroke-width="1.2" stroke-linejoin="round"';
+  if (it.cat === 'shirt') return wrap(`<path d="M13 3 4 8l4 8 4-2v15h16V14l4 2 4-8-9-5h-3c-1 4-7 4-8 0z" fill="${c}" ${line}/><path d="M12 20h16v3H12z" fill="${c2}"/>`);
+  if (it.cat === 'shorts') return wrap(`<path d="M10 5h20l4 23H23l-3-13-3 13H6z" fill="${c}" ${line}/>${it.c2 ? `<path d="M12 7 9 27M28 7l3 20" stroke="${c2}" stroke-width="2"/>` : ''}`);
+  if (it.cat === 'shoes') return wrap(`<path d="M5 12l10-2 6 7 12 3c4 1 4 7 1 7H5z" fill="${c}" ${line}/><path d="M5 25h31v3H5z" fill="#fff"/>`);
+  if (it.cat === 'racket') return wrap(`<circle cx="17" cy="13" r="12" fill="${c}" stroke="#d9a05a" stroke-width="2.5"/><path d="M25 21l8 8" stroke="#b97a39" stroke-width="5" stroke-linecap="round"/>`);
+  if (it.type === 'none') return wrap(`<circle cx="20" cy="16" r="11" fill="none" stroke="#7288b8" stroke-width="3"/><path d="M12 24 28 8" stroke="#7288b8" stroke-width="3"/>`);
+  if (it.cat === 'hat') {
+    if (it.type === 'crown') return wrap(`<path d="M7 27 4 9l9 7 7-12 7 12 9-7-3 18z" fill="${c}" ${line}/>`);
+    if (it.type === 'band') return wrap(`<rect x="4" y="11" width="32" height="9" rx="4" fill="${c}" ${line}/>`);
+    if (it.type === 'bucket') return wrap(`<path d="M11 8h18l3 13 6 4H2l6-4z" fill="${c}" ${line}/>`);
+    if (it.type === 'beanie') return wrap(`<path d="M8 27c0-26 24-26 24 0z" fill="${c}" ${line}/><circle cx="20" cy="6" r="4" fill="#fff"/>`);
+    return wrap(`<path d="M7 22C7 4 29 4 30 20l8 3v4H7z" fill="${c}" ${line}/>`);
+  }
+  if (it.type === 'visor') return wrap(`<path d="M3 11h34l-3 11c-8 3-20 3-28 0z" fill="${c}" ${line}/>`);
+  const lens = it.type === 'sun' ? '#05060a' : 'none';
+  return wrap(`<g fill="${lens}" stroke="${it.type === 'sun' ? '#9fb4dc' : c === '#14151a' ? '#cfd8ee' : c}" stroke-width="2.6"><circle cx="12" cy="17" r="7"/><circle cx="28" cy="17" r="7"/><path d="M19 15q1-2 2 0M5 15 2 11M35 15l3-4" fill="none"/></g>`);
+}
+function unlockText(it) {
+  const u = it.unlock;
+  if (!u) return '';
+  if (u.coin) return COIN + u.coin;
+  if (u.lv) return 'Seviye ' + u.lv;
+  return TIERS[u.tier].n + ' rütbesi';
+}
+function buildRoom(note) {
+  $('cats').innerHTML = CATS.map(([k, t]) => `<button data-c="${k}" aria-pressed="${k === CAT}">${t}</button>`).join('');
+  $('cats').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { CAT = b.dataset.c; tryOn = null; sfx.ui(); buildRoom(); }));
+  const box = $('items'), keep = box.scrollTop; box.innerHTML = '';
+  const wornId = CAT === 'racket' ? racket().id : save.wear[CAT];
+  for (const it of ITEMS.filter(x => x.cat === CAT)) {
+    const have = owns(it), worn = wornId === it.id, fresh = have && it.unlock && !it.unlock.coin && !save.seenItems.includes(it.id);
+    const trying = tryOn && tryOn.id === it.id && !have;
+    const b = document.createElement('button');
+    b.className = 'it' + (worn ? ' on' : '') + (!have ? ' lock' : '') + (trying ? ' try' : '');
+    const status = worn ? 'Üzerinde' : have ? 'Giy' : trying && it.unlock.coin ? (save.coins >= it.unlock.coin ? 'Satın al: ' + it.unlock.coin : 'Altın yetmiyor') : unlockText(it);
+    b.innerHTML = `${icon(it)}<span class="n">${it.n}</span><span class="s">${status}</span>${it.d ? `<span class="d">${it.d}</span>` : ''}${fresh ? '<em>YENİ</em>' : ''}`;
+    b.addEventListener('click', () => pickItem(it));
+    box.appendChild(b);
+    if (fresh) save.seenItems.push(it.id);
+  }
+  box.scrollTop = keep;
+  persist();
+  $('roomNote').textContent = note || 'Karakteri döndürmek için parmağını sürükle';
+}
+function wearItem(it) {
+  if (it.cat === 'racket') save.racket = it.id; else save.wear[it.cat] = it.id;
+  tryOn = null; roomCheer = 1; persist();
+}
+function pickItem(it) {
+  unlockAudio();
+  if (owns(it)) { sfx.ui(); wearItem(it); buildRoom(); refresh(); return; }
+  const u = it.unlock;
+  if (u.coin && tryOn && tryOn.id === it.id) {
+    if (save.coins < u.coin) return buildRoom(`${u.coin - save.coins} altın daha lazım`);
+    save.coins -= u.coin; save.owned.push(it.id); sfx.coin(); wearItem(it); buildRoom(it.n + ' artık senin'); refresh(); return;
+  }
+  sfx.ui(); tryOn = it;
+  buildRoom(u.coin ? 'Deniyorsun. Satın almak için bir daha dokun' : u.lv ? `Deniyorsun. Seviye ${u.lv} olunca kazanırsın` : `Deniyorsun. ${TIERS[u.tier].n} rütbesine çıkınca kazanırsın`);
+}
+
+/* ---------- upgrades ---------- */
+function buildUpgrades() {
+  const p = $('p-up');
+  p.innerHTML = '<h2 class="disp">Yetenekler</h2>';
+  SKILLS.forEach(s => {
+    const lv = save.up[s.k], bonus = racket().b[s.k] || 0, cost = COSTS[lv];
+    const d = document.createElement('div'); d.className = 'item';
+    d.innerHTML = `<div class="info"><div class="t">${s.t} <span class="d">seviye ${lv}${bonus ? ' (+' + bonus + ' raket)' : ''}</span></div><div class="d">${s.d}</div><div class="pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>`;
+    const b = document.createElement('button'); b.className = 'buy';
+    if (lv >= 10) { b.textContent = 'Tam'; b.disabled = true; }
+    else { b.innerHTML = COIN + cost; b.disabled = save.coins < cost; }
+    b.addEventListener('click', () => { if (save.coins < cost || save.up[s.k] >= 10) return; save.coins -= cost; save.up[s.k]++; persist(); unlockAudio(); sfx.coin(); buildUpgrades(); refresh(); });
+    d.appendChild(b); p.appendChild(d);
+  });
+}
+
+/* ---------- profile ---------- */
+function buildProfile() {
+  const p = $('p-me'), keep = p.scrollTop, r = myRating(), k = rankOf(r), s = save.stats;
+  const sw = (list, key) => list.map(c => `<button class="dotc" data-k="${key}" data-v="${c}" style="background:${c}" aria-pressed="${save[key] === c}" aria-label="${key}"></button>`).join('');
+  const chips = (list, key) => list.map(([v, t]) => `<button class="chipb" data-k="${key}" data-v="${v}" aria-pressed="${save[key] === v}">${t}</button>`).join('');
+  const peak = save.ranked.peak;
+  p.innerHTML = `
+  <div class="idcard">${badge(r, 62)}<div class="info"><div class="disp nm">${esc(save.name)}</div><div class="d">${k.name}${r == null ? '' : ' · ' + k.rr + ' RR'} · Seviye ${save.level} (${save.xp}/${xpNeed(save.level)} XP)</div></div></div>
+  <div class="fields"><label>Oyuncu adı<input id="nameIn" type="text" maxlength="12" value="${esc(save.name)}" autocomplete="off" enterkeyhint="done"></label>
+  <label class="num">Forma no<input id="numIn" type="number" min="1" max="99" inputmode="numeric" value="${save.num}"></label></div>
+  <div class="pick"><span>El</span><div>${chips([['sag', 'Sağ'], ['sol', 'Sol']], 'hand')}</div></div>
+  <div class="pick"><span>Ten</span><div>${sw(SKINS, 'skin')}</div></div>
+  <div class="pick"><span>Saç</span><div>${chips(HAIRS, 'hair')}</div></div>
+  <div class="pick"><span>Saç rengi</span><div>${sw(HAIRC, 'hairColor')}</div></div>
+  <h3 class="disp">İstatistikler</h3>
+  <div class="stats three"><div><b>${s.m}</b><span>maç</span></div><div><b>${s.m ? Math.round(s.w / s.m * 100) : 0}%</b><span>galibiyet</span></div><div><b>${s.rally}</b><span>en uzun ralli</span></div><div><b>${s.aces}</b><span>ace</span></div><div><b>${s.smash}</b><span>smaç</span></div><div><b>${s.perfect}</b><span>mükemmel</span></div></div>
+  <h3 class="disp">Rütbe yolu</h3>
+  <div class="ladder">${TIERS.map((t, i) => `<div class="${k.tier === i ? 'cur' : i > peak ? 'dim' : ''}">${badge(i === 8 ? 2400 : i * 300 + 200, 46)}<span>${t.n}</span></div>`).join('')}</div>
+  <h3 class="disp">Son maçlar</h3>
+  <div class="hist">${save.hist.length ? save.hist.map(h => `<div class="${h.w ? 'w' : 'l'}"><b>${h.w ? 'G' : 'M'}</b><span class="o">${esc(h.n)}</span><span>${h.s}</span><span class="rr">${h.d == null ? (h.m === 'ranked' ? 'Yerleştirme' : 'Turnuva') : (h.d >= 0 ? '+' : '') + h.d + ' RR'}</span></div>`).join('') : '<p class="d">Henüz maç oynamadın.</p>'}</div>`;
+  p.scrollTop = keep;
+  p.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { unlockAudio(); sfx.ui(); save[b.dataset.k] = b.dataset.v; persist(); buildProfile(); }));
+  $('nameIn').addEventListener('change', e => { save.name = e.target.value.trim().slice(0, 12) || 'Oyuncu'; persist(); buildProfile(); });
+  $('numIn').addEventListener('change', e => { save.num = clamp(Math.round(+e.target.value) || 10, 1, 99); persist(); buildProfile(); });
+}
+
+/* ---------- tabs ---------- */
+function showTab(name) {
+  TAB = name;
+  if (name !== 'room') tryOn = null;
+  ['play', 'room', 'up', 'me'].forEach(n => $('p-' + n).hidden = n !== name);
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === name));
+  $('sheet').className = 'sheet ' + name;
+  $('brand').hidden = name !== 'play'; $('grow').hidden = name === 'up';
+  VIEW = name === 'room' ? 'room' : name === 'me' ? 'profile' : 'arena';
+  if (name === 'room' || name === 'me') roomYaw = name === 'me' ? .25 : -.2;
+  if (name === 'room') buildRoom();
+  if (name === 'up') buildUpgrades();
+  if (name === 'me') { $('p-me').scrollTop = 0; buildProfile(); }
+  if (name === 'play') requestAnimationFrame(() => chooseArena(save.arena, true));
+  refresh();
+}
+function toLobby() {
+  cancelTimers(); modal(''); $('hud').hidden = true; $('lobby').hidden = false;
+  setupDemo(lobbyArena()); buildArenas(); showTab('play');
+}
+
+/* ---------- matches ---------- */
+function begin2(cfg) {
+  modal(''); $('lobby').hidden = true; $('hud').hidden = false;
+  setupMatch(cfg);
+  if (!save.seen) {
+    G.paused = true;
+    modal(`<h2 class="disp">Nasıl oynanır</h2>${HOW}<button class="cta disp" id="ok">Başla</button>`);
+    on('ok', () => { save.seen = true; persist(); G.paused = false; modal(''); });
+  }
+}
+function pickOpponent() {
+  const list = NPCS.filter(n => !save.recent.includes(n.name));
+  const n = pick(list);
+  save.recent = [n.name, ...save.recent].slice(0, 6); persist();
+  return n;
+}
+function searchRanked() {
+  cancelTimers(); unlockAudio();
+  const r = myRating(), base = r ?? save.ranked.est;
+  const oppRating = clamp(Math.round(base + rand(-120, 120)), 0, 2750);
+  modal(`<div class="spin"></div><h2 class="disp">Rakip aranıyor</h2><p>Seviyene yakın bir oyuncu seçiliyor</p><button class="ghost" id="cancel">Vazgeç</button>`);
+  on('cancel', () => { cancelTimers(); modal(''); });
+  later(() => {
+    const n = pickOpponent(), k = rankOf(oppRating);
+    const side = (who, rating, sub) => `<div>${badge(rating, 66)}<b class="disp">${esc(who)}</b><span>${sub}</span></div>`;
+    modal(`<h2 class="disp">Rakip bulundu</h2><div class="vs">${side(save.name, r, rankOf(r).name)}<i class="disp">VS</i>${side(n.name, oppRating, k.name)}</div><p><b>${esc(n.name)}</b> "${n.title}" · Oyun tarzı: ${STYLE[n.style]}<br>${ARENAS[arenaFor(oppRating)].name}</p><button class="cta disp" id="ready">Maça başla</button>`);
+    sfx.coin();
+    const start = () => { cancelTimers(); begin2({ mode: 'ranked', arena: arenaFor(oppRating), npc: n, skill: skillFor(oppRating), target: 7, oppRating }); };
+    on('ready', start);
+    later(start, 4200);
+  }, 1500 + Math.random() * 900);
+}
+function startTour() {
+  const A = ARENAS[save.arena];
+  if (save.trophies < A.need || save.coins < A.entry) return;
+  cancelTimers(); save.coins -= A.entry; persist(); unlockAudio(); sfx.coin();
+  const npc = NPCS.find(n => n.name === A.boss);
+  begin2({ mode: 'tour', arena: save.arena, npc, skill: A.skill, target: save.target, oppRating: Math.round(A.skill * 2300) });
+}
+/* Elo-style rating, shown as rank + RR (100 RR per division) */
+function applyRanked(won) {
+  const rk = save.ranked, margin = Math.abs(G.score[0] - G.score[1]), opp = G.cfg.oppRating;
+  const out = { before: myRating(), delta: null, placing: false };
+  if (rk.placed < 5) {
+    const step = [290, 240, 200, 160, 130][rk.placed];
+    rk.est = clamp(rk.est + (won ? step : -step * .8), 0, 1500);
+    rk.placed++; out.placing = true;
+    if (rk.placed >= 5) rk.rating = Math.round(rk.est);
+  } else {
+    const r = rk.rating, diff = (opp - r) / 20;
+    let d = won ? Math.round(clamp(20 + diff + margin * .7 + (rk.streak >= 2 ? 3 : 0), 10, 35)) : -Math.round(clamp(17 - diff + margin * .7, 8, 30));
+    let next = r + d;
+    const floor = Math.floor(r / 100) * 100;
+    /* first loss below a division only drops you to 0 RR */
+    if (d < 0 && next < floor) next = r > floor ? floor : Math.max(0, floor - 25);
+    rk.rating = Math.max(0, next); out.delta = rk.rating - r;
+  }
+  rk.streak = won ? Math.max(1, rk.streak + 1) : Math.min(-1, rk.streak - 1);
+  out.after = myRating();
+  if (out.after != null) rk.peak = Math.max(rk.peak, rankOf(out.after).tier);
+  return out;
+}
+function onMatchEnd(won) {
+  const ranked = G.cfg.mode === 'ranked', A = ARENAS[G.arena], n = G.cfg.npc;
+  const had = new Set(ITEMS.filter(owns).map(i => i.id));
+  const lvBefore = save.level;
+  let coins, cups = 0, rr = null, unlockedArena = null;
+  if (ranked) {
+    rr = applyRanked(won);
+    const t = Math.max(0, rankOf(rr.after).tier);
+    coins = won ? 90 + t * 45 : 30;
+  } else {
+    const before = save.trophies;
+    coins = won ? A.prize : Math.max(20, Math.round(A.entry * .15));
+    save.trophies = Math.max(0, save.trophies + (won ? 12 + G.arena * 3 : -4));
+    cups = save.trophies - before;
+    unlockedArena = ARENAS.find(x => before < x.need && save.trophies >= x.need);
+  }
+  save.coins += coins;
+  const xp = won ? 100 + Math.min(60, G.stats.max * 3) : 45 + Math.min(40, G.stats.max * 2);
+  save.xp += xp;
+  while (save.xp >= xpNeed(save.level)) { save.xp -= xpNeed(save.level); save.level++; }
+  const s = save.stats;
+  s.m++; if (won) s.w++; s.rally = Math.max(s.rally, G.stats.max); s.aces += G.stats.aces; s.smash += G.stats.smash; s.perfect += G.stats.perfect;
+  save.hist = [{ w: won, s: G.score.join('-'), n: n.name, m: G.cfg.mode, d: rr ? rr.delta : null }, ...save.hist].slice(0, 8);
+  const gained = ITEMS.filter(i => owns(i) && !had.has(i.id));
+  persist();
+  if (won) sfx.win(); else sfx.lose();
+
+  let rankHtml = '';
+  if (rr) {
+    const b = rankOf(rr.before), a = rankOf(rr.after);
+    if (rr.after == null) rankHtml = `<div class="rankres">${badge(null, 90)}<div class="disp">Yerleştirme ${save.ranked.placed}/5</div><div class="bar"><i style="width:${save.ranked.placed * 20}%"></i></div></div>`;
+    else {
+      const up = rr.before == null || Math.floor(rr.after / 100) > Math.floor(rr.before / 100), down = rr.before != null && Math.floor(rr.after / 100) < Math.floor(rr.before / 100);
+      const from = rr.before == null || up ? 0 : down ? 100 : b.rr;
+      rankHtml = `<div class="rankres"><div class="${up ? 'pop' : ''}">${badge(rr.after, 100)}</div><div class="disp" style="color:${TIERS[a.tier].c}">${a.name}</div><div class="bar"><i id="resBar" style="width:${from}%" data-to="${a.tier === 8 ? 100 : a.rr}"></i></div>
+      <span>${rr.delta == null ? 'Rütben belli oldu!' : `${rr.delta >= 0 ? '+' : ''}${rr.delta} RR · ${a.rr} RR`}</span>${up && rr.before != null ? '<strong class="disp">Rütbe atladın!</strong>' : ''}${down ? '<strong class="disp down">Rütbe düştün</strong>' : ''}</div>`;
+      if (up) later(() => sfx.rankUp(), 500);
+    }
+  }
+  const d = cups;
+  modal(`<h2 class="disp" style="color:var(${won ? '--cta' : '--them'})">${won ? 'Kazandın!' : 'Kaybettin'}</h2>
+  <p>${G.score[0]} - ${G.score[1]} · ${esc(n.name)} "${n.title}"${unlockedArena ? `<br><b style="color:var(--good)">${unlockedArena.name} açıldı!</b>` : ''}</p>
+  ${rankHtml}
+  <div class="stats three"><div><b>+${coins}</b><span>altın</span></div><div><b>+${xp}</b><span>XP</span></div>${ranked ? `<div><b>${G.stats.max}</b><span>en uzun ralli</span></div>` : `<div><b>${d >= 0 ? '+' + d : d}</b><span>kupa</span></div>`}</div>
+  ${save.level > lvBefore ? `<p><b style="color:var(--you)">Seviye ${save.level} oldun!</b></p>` : ''}
+  ${gained.length ? `<div class="gain"><span class="disp">Yeni eşya</span><div>${gained.map(i => `<div>${icon(i)}<span>${i.n}</span></div>`).join('')}</div></div><button class="ghost" id="toRoom">Soyunma odasında giy</button>` : ''}
+  <button class="cta disp" id="again">${ranked ? 'Sıradaki maç' : 'Tekrar oyna'}</button><button class="ghost" id="home">Ana menü</button>`);
+  requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('resBar'); if (el) el.style.width = el.dataset.to + '%'; }));
+  if (!ranked && save.coins < A.entry) $('again').hidden = true;
+  on('again', () => { if (ranked) { toLobby(); searchRanked(); } else { modal(''); startTour(); } });
+  on('home', toLobby);
+  on('toRoom', () => { CAT = gained[0].cat; toLobby(); showTab('room'); });
+}
+function pauseGame() {
+  if (G.demo || G.over || G.paused) return;
+  G.paused = true; touch = null; swipeFx = null;
+  modal(`<h2 class="disp">Mola</h2><p>${G.cfg.mode === 'ranked' ? 'Dereceli maçtan çıkarsan mağlup sayılırsın.' : 'Maçtan çıkarsan giriş ücreti geri gelmez.'}</p><button class="cta disp" id="resume">Devam et</button><button class="ghost" id="quit">Maçtan çık</button>`);
+  on('resume', () => { G.paused = false; modal(''); });
+  on('quit', () => {
+    if (G.cfg.mode === 'ranked') { G.score = [G.score[0], G.cfg.target]; applyRanked(false); persist(); }
+    toLobby();
+  });
+}
+const HOW = `<ul class="how">
+<li><b>Servis:</b> parmağını yukarı kaydır.</li>
+<li><b>Yön:</b> top kaydırdığın yöne gider. Çok yana açarsan dışarı çıkabilir.</li>
+<li><b>Güç:</b> hızlı kaydır, sert vur. Uzun kaydır, top derine gitsin.</li>
+<li><b>Falso:</b> düz değil, kavisli (C gibi) kaydır.</li>
+<li><b>Kesme:</b> aşağı doğru kaydır, top yavaşlar.</li>
+<li><b>Smaç:</b> top yüksek sekince hızlıca yukarı kaydır.</li>
+<li><b>Zamanlama:</b> halka küçülüp <b>yeşil</b> olunca kaydırışını bitir.</li>
+<li>Karakterin topa kendisi koşar.</li>
+</ul>`;
+
+document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { unlockAudio(); sfx.ui(); showTab(b.dataset.p); }));
+document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => { unlockAudio(); sfx.ui(); save.target = +b.dataset.t; persist(); refresh(); }));
+document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => { unlockAudio(); sfx.ui(); save.mode = b.dataset.m; persist(); G.arena = lobbyArena(); refresh(); if (save.mode === 'tour') chooseArena(save.arena, true); }));
+on('goRank', searchRanked);
+on('go', startTour);
+on('pause', pauseGame);
+on('meChip', () => showTab('me'));
+on('help', () => { modal(`<h2 class="disp">Nasıl oynanır</h2>${HOW}<button class="cta disp" id="ok">Tamam</button>`); on('ok', () => modal('')); });
+$('snd').addEventListener('click', () => { save.sound = !save.sound; persist(); unlockAudio(); sfx.ui(); refresh(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); last = 0; });
+document.addEventListener('touchmove', e => { if (e.target === cv) e.preventDefault(); }, { passive: false });
+window.addEventListener('resize', resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(cv);
+
+resize();
+toLobby();
+/* jersey and sign textures were painted before the web font arrived */
+if (document.fonts && document.fonts.load) document.fonts.load('italic 800 40px "Barlow Condensed"').then(clearTextCache).catch(() => { });
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
