@@ -309,6 +309,7 @@ const SKILLS = [
   { k: 'kondisyon', t: 'Kondisyon', d: 'Uzun rallilerde daha az yorulursun.' }
 ];
 const PLACE = 1; /* ranked placement matches */
+const EDGE_EVERY = 7; /* every 7th rally stroke clips the white edge */
 const COSTS = [100, 180, 300, 450, 650, 900, 1200, 1600, 2100, 2700];
 
 /* ---------- ranks ---------- */
@@ -1351,6 +1352,7 @@ const sfx = {
   win() { tone(660, 660, .1, 'square', .09); tone(990, 990, .18, 'square', .09, .1); noise(1.3, .22, 950, .6, .25); },
   lose() { tone(330, 300, .14, 'square', .08); tone(230, 190, .25, 'square', .08, .14); },
   ui() { tone(700, 900, .05, 'sine', .12); },
+  edge() { tone(2700, 1500, .09, 'square', .12); noise(.07, .45, 3800, 2); },
   cine() { noise(.9, .22, 420, .8, .35); tone(120, 48, .8, 'sine', .3); },
   coin() { tone(1200, 1200, .06, 'square', .07); tone(1800, 1800, .12, 'square', .07, .06); },
   rankUp() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, .22, 'square', .08, i * .11)); noise(1.4, .2, 1200, .5, .3); }
@@ -1362,7 +1364,8 @@ const G = {
   phase: 'serve', server: 0, first: 0, score: [0, 0], lastHitter: 0, bounces: 0, serveLeg: null,
   netTouched: false, rally: 0, decided: false, wait: 0, toss: null, smashBy: -1, spinIn: 0,
   stats: null, shake: 0, excite: 0, intro: 1, cfg: null, looks: [null, null],
-  nice: 0, cine: null, cineShot: null, cineK: 0, cineN: 0
+  nice: 0, cine: null, cineShot: null, cineK: 0, cineN: 0,
+  edgeN: 0, edgeT: 0, edgeAt: null, reason: ''
 };
 const ball = { x: 0, y: 1, z: -1.5, vx: 0, vy: 0, vz: 0, ax: 0, g: GRAV, top: 0 };
 let trail = [], popups = [], parts = [], swipeFx = null;
@@ -1397,8 +1400,14 @@ function stepBall(b, dt) {
       return 'net';
     }
   }
-  if (b.vy < 0 && b.y <= TY + BR && py >= TY + BR - .03 && Math.abs(b.x) <= HW + BR && Math.abs(b.z) <= HL + BR) {
+  if (b.edge !== 2 && b.vy < 0 && b.y <= TY + BR && py >= TY + BR - .03 && Math.abs(b.x) <= HW + BR && Math.abs(b.z) <= HL + BR) {
     b.y = TY + BR;
+    if (b.edge === 1) {
+      b.edge = 2; b.vy = .35; b.ax = 0; b.g = GRAV;
+      if (Math.abs(b.x) > HW - .06) { b.vx = Math.sign(b.x) * .9; b.vz *= .3; }
+      else { b.vz = Math.sign(b.vz) * Math.min(1.1, Math.abs(b.vz) * .3); b.vx *= .4; }
+      return 'edge';
+    }
     b.vy = -b.vy * (.85 - .09 * Math.abs(b.top));
     b.vz *= 1 + .14 * b.top;
     b.vx += b.ax * .08; b.ax *= .3; b.g = GRAV;
@@ -1410,7 +1419,7 @@ function stepBall(b, dt) {
 function setFlight(from, target, T, top, ax) {
   const g = GRAV * (1 + .4 * top);
   Object.assign(ball, {
-    x: from.x, y: from.y, z: from.z, g, top, ax,
+    x: from.x, y: from.y, z: from.z, g, top, ax, edge: 0,
     vx: (target.x - from.x - .5 * ax * T * T) / T,
     vz: (target.z - from.z) / T,
     vy: (TY + BR - from.y + .5 * g * T * T) / T
@@ -1436,7 +1445,7 @@ function launch(from, target, T, top, ax, fault) {
 }
 /* where and when the receiver can strike the ball */
 function predict(rcv) {
-  const b = Object.assign({}, ball), sg = P[rcv].sg;
+  const b = Object.assign({}, ball, { edge: 0 }), sg = P[rcv].sg;
   let t = 0, bounced = false, leg = G.serveLeg;
   for (let i = 0; i < 720; i++) {
     const r = stepBall(b, STEP); t += STEP;
@@ -1462,7 +1471,7 @@ function secondLeg(b, leg) {
 /* ---------- flow ---------- */
 function resetPoint() {
   G.phase = 'serve'; G.decided = false; G.netTouched = false; G.rally = 0; G.bounces = 0;
-  G.serveLeg = null; G.toss = null; G.wait = G.demo ? .6 : 1.0; G.smashBy = -1;
+  G.serveLeg = null; G.toss = null; G.wait = G.demo ? .6 : 1.0; G.smashBy = -1; G.reason = ''; G.edgeT = 0;
   trail = [];
   for (const a of P) { a.contact = null; a.pending = null; a.swing = 1; a.mood = 0; }
   const a = P[G.server];
@@ -1472,7 +1481,7 @@ function resetPoint() {
 }
 function holdBall() {
   const a = P[G.server];
-  Object.assign(ball, { x: a.x - .08 * a.side, y: 1.03, z: a.sg * 1.52, vx: 0, vy: 0, vz: 0, ax: 0, top: 0, g: GRAV });
+  Object.assign(ball, { x: a.x - .08 * a.side, y: 1.03, z: a.sg * 1.52, vx: 0, vy: 0, vz: 0, ax: 0, top: 0, g: GRAV, edge: 0 });
 }
 function startServe(i, shot) { G.toss = { t: 0, shot, i }; if (!G.demo) setHint(''); }
 function doServe(i, shot) {
@@ -1487,16 +1496,34 @@ function doServe(i, shot) {
   sfx.hit(.3);
   plan(1 - i);
 }
-function plan(rcv) {
+/* a ball going out can still be hit in the air by mistake: where the player would meet it */
+function predictOut(rcv) {
+  const b = Object.assign({}, ball), sg = P[rcv].sg;
+  for (let i = 0, t = 0; i < 720; i++) {
+    const r = stepBall(b, STEP); t += STEP;
+    if (r) return null;
+    if (b.z * sg > .25 && (b.z * sg >= 1.5 || (b.vy < 0 && b.y <= TY + .2))) return { t: G.t + t, x: b.x, y: b.y, z: b.z, out: true };
+  }
+  return null;
+}
+function plan(rcv, isOut) {
   const a = P[rcv];
   a.pending = null; a.contact = predict(rcv);
+  if (!a.contact && isOut && !isAI(rcv)) a.contact = predictOut(rcv);
   a.react = isAI(rcv) ? aiParams(rcv).react : .05;
   P[1 - rcv].contact = null;
 }
 function strike(i, from, shot) {
   const a = P[i];
   const fx = { x: from.x, y: Math.max(from.y, TY - .05), z: from.z };
-  launch(fx, { x: shot.x, z: -a.sg * shot.z }, shot.T, shot.top, shot.ax, shot.fault);
+  let tx = shot.x, tz = shot.z, edge = false;
+  if (!G.demo && ++G.edgeN >= EDGE_EVERY && !shot.fault) {
+    G.edgeN = 0; edge = true;
+    if (Math.abs(shot.x) > .28) tx = Math.sign(shot.x) * (HW + .006); /* side line */
+    else tz = HL + .006; /* end line */
+  }
+  launch(fx, { x: tx, z: -a.sg * tz }, shot.T, shot.top, shot.ax, shot.fault);
+  if (edge) ball.edge = 1;
   G.lastHitter = i; G.bounces = 0; G.serveLeg = null; G.netTouched = false; G.rally++;
   a.swing = 0; a.pending = null; a.contact = null;
   G.smashBy = shot.smash ? i : -1;
@@ -1505,9 +1532,27 @@ function strike(i, from, shot) {
   if (shot.smash) { sfx.smash(); G.shake = .25; burst(from, '#ffd21f', 16); }
   else { sfx.hit(shot.pow); burst(from, '#ffffff', 5); }
   if (!G.demo) G.stats.max = Math.max(G.stats.max, G.rally);
-  plan(1 - i);
+  plan(1 - i, shot.fault === 'out');
   /* every third nice shot gets a cinematic */
-  if (!G.demo && shot.nice && ++G.nice % 3 === 0) startCine(i, from);
+  if (!G.demo && !edge && shot.nice && ++G.nice % 3 === 0) startCine(i, from);
+}
+function edgeHit() {
+  const rcv = P[1 - G.lastHitter];
+  rcv.contact = null; rcv.pending = null;
+  if (G.demo) return;
+  G.edgeT = 1.2; G.edgeAt = [ball.x, ball.z];
+  const q = proj(ball.x, TY + .28, ball.z);
+  popup('EDGE!', q.x, q.y, '#ffe14a', 46, 1.2);
+  burst({ x: ball.x, y: TY + .02, z: ball.z }, '#ffffff', 18);
+  sfx.edge();
+}
+/* touching a ball that was going out hands the point to the opponent */
+function volleyOut() {
+  P[0].swing = 0; setHint('');
+  sfx.hit(.3);
+  Object.assign(ball, { vx: ball.vx * .3, vy: 1.5, vz: Math.abs(ball.vz) * .7 + .8, ax: 0 });
+  G.reason = 'AUT TOPA VURDUN';
+  point(1);
 }
 function startCine(i, from) {
   const n = G.cineN++;
@@ -1574,6 +1619,7 @@ function shotFromSwipe(sw, c, quality, gap) {
 }
 function playerHit() {
   const a = P[0], c = a.contact, pend = a.pending;
+  if (c.out) return volleyOut();
   const d = pend.at - c.t;
   const q = d >= -.22 && d <= .07 ? 'perfect' : d >= -.45 && d <= .12 ? 'good' : d < 0 ? 'early' : 'late';
   const gap = Math.max(0, Math.abs(a.x - bodyX(a, ball.x)) - .28);
@@ -1612,6 +1658,8 @@ function point(winner) {
     if (!hitterFault) sub = 'KAÇIRDIN';
     sfx.lose();
   }
+  if (G.reason) sub = G.reason;
+  else if (ball.edge === 2) sub = 'EDGE';
   popup(title, cam.W / 2, cam.H * .34, winner === 0 ? '#35d3ff' : '#ff5a6a', title.length > 8 ? 34 : 56, 1.35);
   if (sub) popup(sub, cam.W / 2, cam.H * .34 + 40, '#ffffff', 22, 1.35);
   updateHud();
@@ -1634,8 +1682,8 @@ function afterPoint() {
 function onEvent(r) {
   if (r === 'net') { G.netTouched = true; sfx.net(); return; }
   if (r === 'floor') { if (!G.decided && G.phase === 'rally') judgeOut(); return; }
-  if (r !== 'bounce') return;
-  sfx.table();
+  if (r !== 'bounce' && r !== 'edge') return;
+  if (r === 'edge') edgeHit(); else sfx.table();
   burst({ x: ball.x, y: TY + .01, z: ball.z }, 'rgba(255,255,255,.85)', 3);
   if (G.decided || G.phase !== 'rally') return;
   const side = ball.z < 0 ? 0 : 1;
@@ -1850,6 +1898,14 @@ function drawBall() {
     }
   }
 }
+/* the clipped part of the white line lights up */
+function drawEdgeGlow() {
+  if (G.edgeT <= 0 || G.demo) return;
+  const [x, z] = G.edgeAt, a = Math.ceil(Math.min(1, G.edgeT) * 6) / 6, side = Math.abs(x) > HW - .06;
+  const px = side ? Math.sign(x) * (HW - .014) : x, pz = side ? z : Math.sign(z) * (HL - .014);
+  draw(GEO.box, at(px, TY + .008, pz, side ? .034 : .46, .012, side ? .46 : .034), M('#ffe14a', 0, 8, { unlit: 1, add: true, a, cast: false }));
+  draw(unit.sprite, frameAt([px, TY + .03, pz], cam.r, cam.u, cam.f, .17, .17, 1), M('#ffd21f', 0, 8, { tex: halo(), unlit: 1, add: true, a, cast: false }));
+}
 /* shock ring where the cinematic shot was struck */
 function drawCineFlash() {
   const c = G.cine;
@@ -1871,6 +1927,7 @@ function renderScene(time) {
     drawHuman(matchPose(P[0]));
     reflOn = false;
     drawCineFlash();
+    drawEdgeGlow();
     flush(rgb('#05081a'), [0, 0, 0], time);
   } else {
     setLight([0, .9, .3], 2.2);
@@ -1969,6 +2026,7 @@ function frame(now) {
       if (cn.t >= cn.dur || G.phase === 'serve' || (!G.decided && G.lastHitter !== cn.hitter)) G.cine = null;
       else speed = cn.slow;
     } else if (G.cineK > .2) speed = Math.min(speed, .4);
+    if (G.edgeT > 0) { G.edgeT -= dt; speed = Math.min(speed, .35); }
     acc += dt * speed;
     while (acc >= STEP && !G.over) { tick(); acc -= STEP; }
     moveActors(dt * speed);
@@ -2058,7 +2116,7 @@ function updateHud() {
 function setupMatch(cfg) {
   G.cfg = cfg; G.demo = false; G.paused = false; G.over = false; G.arena = cfg.arena; G.score = [0, 0];
   G.first = Math.random() < .5 ? 0 : 1; G.server = G.first; G.stats = { max: 0, perfect: 0, smash: 0, aces: 0 };
-  G.intro = 0; G.excite = 0; G.nice = 0; G.cineN = 0; stopCine();
+  G.intro = 0; G.excite = 0; G.nice = 0; G.cineN = 0; G.edgeN = 0; stopCine();
   G.looks = [myLook(), npcLook(cfg.npc)];
   popups = []; parts = []; touch = null; swipeFx = null; VIEW = 'arena';
   P[0].side = save.hand === 'sol' ? -1 : 1;
@@ -2423,6 +2481,8 @@ const HOW = `<ul class="how">
 <li><b>Kesme:</b> aşağı doğru kaydır, top yavaşlar.</li>
 <li><b>Smaç:</b> top yüksek sekince hızlıca yukarı kaydır.</li>
 <li><b>Zamanlama:</b> halka küçülüp <b>yeşil</b> olunca kaydırışını bitir.</li>
+<li><b>Edge:</b> top beyaz çizgiye çarpıp yere düşerse sayı vuranın.</li>
+<li><b>Aut:</b> rakibin topu dışarı gidiyorsa dokunma; vurursan sayı rakibin.</li>
 <li>Karakterin topa kendisi koşar.</li>
 </ul>`;
 
