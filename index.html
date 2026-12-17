@@ -38,12 +38,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--you);outline-of
 .disp{font-family:var(--disp);font-style:italic;font-weight:800;text-transform:uppercase;letter-spacing:.01em}
 
 /* lobby */
-.top{display:flex;align-items:center;gap:8px;padding:10px 16px 0;pointer-events:none}
+.top{display:flex;align-items:center;gap:6px;padding:10px 10px 0;pointer-events:none}
 .top>*{pointer-events:auto}
 .top .sp{flex:1;pointer-events:none}
 .chip{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:6px 12px 6px 8px;font-weight:700;font-variant-numeric:tabular-nums;font-size:15px;line-height:1.2}
 .coin{display:inline-block;width:17px;height:17px;flex:0 0 17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc414 55%,#b97e00);box-shadow:inset 0 0 0 2px #e09e00}
-.xp{display:block;width:42px;height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
+.xp{display:block;width:24px;height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
 .xp i{display:block;height:100%;background:var(--you)}
 .iconbtn{width:36px;height:36px;flex:0 0 36px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:18px}
 .iconbtn svg{width:19px;height:19px;fill:none;stroke:var(--text);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -192,6 +192,16 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--you);outline-of
 .gain>span{font-size:20px;color:var(--cta)}
 .gain>div{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
 .gain>div>div{display:flex;flex-direction:column;align-items:center;font-size:12px;font-weight:700}
+.chip.code{padding:8px 10px;color:var(--cta)}
+.top .chip{white-space:nowrap}
+@media (max-width:360px){.xp{display:none}}
+.modal.high{place-items:start center;padding-top:calc(24px + env(safe-area-inset-top,0px))}
+.codein{margin:0 16px;padding:12px;border-radius:12px;background:var(--ink);border:1px solid var(--line);text-align:center;font-size:22px;font-weight:700;letter-spacing:.08em;-webkit-user-select:text;user-select:text;min-width:0}
+.item.radiant{border:2px solid #ffcf3a;background:linear-gradient(135deg,#4a3608,#10275a 70%);box-shadow:0 0 18px rgba(255,207,58,.35)}
+.item.radiant .t{color:#fff6b8;font-size:22px}
+.layer .score,.layer .meta,.layer .hint{transition:opacity .2s}
+.layer.cine .score,.layer.cine .meta,.layer.cine .hint{opacity:0}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 120% 90% at 50% 52%,transparent 58%,rgba(1,3,12,.55) 100%)}
 .nogl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:var(--ink);z-index:9}
 @media (max-height:700px){
   .brand h1{font-size:34px}
@@ -211,11 +221,14 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--you);outline-of
   <canvas id="gl" aria-hidden="true"></canvas>
   <canvas id="cv" aria-label="Masa tenisi sahası. Vurmak için parmağını kaydır."></canvas>
 
+  <div id="vig"></div>
+
   <div class="layer" id="lobby">
     <div class="top">
       <button class="chip" id="meChip" aria-label="Profil">Sv <b id="lv">1</b><span class="xp"><i id="xpBar"></i></span></button>
       <div class="chip"><span class="coin"></span><span id="coins">0</span></div>
       <span class="sp"></span>
+      <button class="chip code" id="codeBtn" aria-label="Kod gir">KOD</button>
       <button class="iconbtn" id="help" aria-label="Nasıl oynanır">?</button>
       <button class="iconbtn" id="snd" aria-label="Ses aç veya kapat"></button>
     </div>
@@ -295,6 +308,7 @@ const SKILLS = [
   { k: 'ceviklik', t: 'Çeviklik', d: 'Köşeye giden toplara daha hızlı yetişirsin.' },
   { k: 'kondisyon', t: 'Kondisyon', d: 'Uzun rallilerde daha az yorulursun.' }
 ];
+const PLACE = 1; /* ranked placement matches */
 const COSTS = [100, 180, 300, 450, 650, 900, 1200, 1600, 2100, 2700];
 
 /* ---------- ranks ---------- */
@@ -420,6 +434,11 @@ try {
     delete save.rackets;
   }
 } catch (e) { }
+/* players who already finished enough placement matches get their rank right away */
+if (save.ranked.rating == null && save.ranked.placed >= PLACE) {
+  save.ranked.rating = Math.round(save.ranked.est);
+  save.ranked.peak = Math.max(save.ranked.peak, Math.min(8, Math.floor(save.ranked.rating / 300)));
+}
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { } }
 
 function owns(it) {
@@ -448,20 +467,20 @@ glc.addEventListener('webglcontextrestored', () => location.reload());
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aUV; layout(location=3) in vec3 aCol;
-uniform mat4 uVP,uM,uLight; uniform mat3 uN; uniform float uWave,uTime;
+uniform mat4 uVP,uM,uLight; uniform mat3 uN; uniform float uWave,uTime,uMir;
 out vec3 vW,vN,vC; out vec2 vUV; out vec4 vL;
 void main(){
   vec4 w=uM*vec4(aPos,1.);
   if(uWave>0.) w.y+=uWave*max(0.,sin(uTime*10.+aUV.x*40.));
   vW=w.xyz; vN=uN*aNor; vUV=aUV; vC=aCol;
   vL=uLight*vec4(w.xyz+normalize(vN)*.014,1.);
-  gl_Position=uVP*w;
+  gl_Position=uVP*vec4(w.x,w.y*uMir,w.z,1.);
 }`;
 const FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vW,vN,vC; in vec2 vUV; in vec4 vL;
 uniform vec3 uColor,uEye,uL,uFocus;
-uniform float uSpec,uShine,uEmis,uAlpha,uTexOn,uVC,uUnlit,uPool,uTexel;
+uniform float uSpec,uShine,uEmis,uAlpha,uTexOn,uVC,uUnlit,uPool,uTexel,uMir,uBeam;
 uniform sampler2D uTex; uniform sampler2DShadow uShadow;
 out vec4 o;
 float shadow(){
@@ -476,6 +495,8 @@ void main(){
   if(uTexOn>.5){ vec4 t=texture(uTex,vUV); base*=t.rgb; a*=t.a; }
   if(uVC>.5) base*=vC;
   if(a<.01) discard;
+  if(uMir<0.) a*=.32*clamp(1.-vW.y/1.8,0.,1.);
+  if(uBeam>.5) a*=pow(abs(dot(normalize(vN),normalize(uEye-vW))),2.4);
   if(uUnlit>.5){ o=vec4(base,a); return; }
   base=pow(base,vec3(2.2));
   vec3 n=normalize(vN), v=normalize(uEye-vW), h=normalize(uL+v);
@@ -488,7 +509,8 @@ void main(){
   vec3 col=base*(amb+vec3(1.,.94,.84)*d*1.18+vec3(.4,.52,.85)*fill*.4+vec3(.6,.62,.8)*back*.22)*pool;
   col+=vec3(1.,.96,.9)*pow(max(dot(n,h),0.),uShine)*uSpec*sh*pool;
   float rim=pow(1.-max(dot(n,v),0.),3.);
-  col+=vec3(.35,.52,1.)*rim*(.05+uSpec*.2)*pool;
+  rim*=1.-.8*max(n.y,0.);
+  col+=mix(vec3(1.,.45,.14),vec3(.16,.6,1.),smoothstep(-.5,.5,n.x))*rim*(.13+uSpec*.3)*pool;
   col+=base*uEmis;
   col*=1.02;
   col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
@@ -514,7 +536,7 @@ function program(v, f) {
 }
 const mainP = program(VS, FS), depthP = program(DVS, DFS);
 
-const SS = 1536;
+const SS = 2048;
 const shadowTex = gl.createTexture(), shadowFB = gl.createFramebuffer();
 gl.bindTexture(gl.TEXTURE_2D, shadowTex);
 gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SS, SS, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
@@ -720,7 +742,7 @@ const mats = new Map();
 function M(color, spec = .12, shine = 14, o) {
   const key = color + '|' + spec + '|' + shine + (o ? '|' + JSON.stringify(o, (k, v) => k === 'tex' ? v._id || (v._id = Math.random()) : v) : '');
   let m = mats.get(key);
-  if (!m) mats.set(key, m = Object.assign({ c: rgb(color), spec, shine, emis: 0, a: 1, tex: null, vc: 0, unlit: 0, cast: true, add: false, pool: 1 }, o));
+  if (!m) mats.set(key, m = Object.assign({ c: rgb(color), spec, shine, emis: 0, a: 1, tex: null, vc: 0, unlit: 0, cast: true, add: false, pool: 1, beam: 0, floor: 0 }, o));
   return m;
 }
 
@@ -750,8 +772,9 @@ function setLight(center, size) {
 }
 
 const opaque = [], blend = [];
+let reflOn = false; /* objects drawn while this is set show up in the glossy floor */
 function begin() { opaque.length = 0; blend.length = 0; pooled = 0; }
-function draw(geo, m, mtl, wave) { (mtl.a < 1 || mtl.add || mtl.blend ? blend : opaque).push([geo, m, mtl, wave || 0]); }
+function draw(geo, m, mtl, wave) { (mtl.a < 1 || mtl.add || mtl.blend ? blend : opaque).push([geo, m, mtl, wave || 0, reflOn]); }
 
 function setModel(u, m) {
   gl.uniformMatrix4fv(u.uM, false, m);
@@ -778,7 +801,7 @@ function flush(bg, focus, time) {
   gl.useProgram(mainP.p);
   gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uLight, false, lightM);
   gl.uniform3fv(u.uEye, cam.eye); gl.uniform3fv(u.uL, LDIR); gl.uniform3fv(u.uFocus, focus);
-  gl.uniform1f(u.uTime, time); gl.uniform1f(u.uTexel, 1 / SS);
+  gl.uniform1f(u.uTime, time); gl.uniform1f(u.uTexel, 1 / SS); gl.uniform1f(u.uMir, 1);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(u.uShadow, 1);
   gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.uTex, 0);
   let last = null, lastTex = null;
@@ -786,14 +809,25 @@ function flush(bg, focus, time) {
     if (t !== last) {
       last = t;
       gl.uniform3fv(u.uColor, t.c); gl.uniform1f(u.uSpec, t.spec); gl.uniform1f(u.uShine, t.shine); gl.uniform1f(u.uEmis, t.emis);
-      gl.uniform1f(u.uAlpha, t.a); gl.uniform1f(u.uVC, t.vc); gl.uniform1f(u.uUnlit, t.unlit); gl.uniform1f(u.uPool, t.pool);
+      gl.uniform1f(u.uAlpha, t.a); gl.uniform1f(u.uVC, t.vc); gl.uniform1f(u.uUnlit, t.unlit); gl.uniform1f(u.uPool, t.pool); gl.uniform1f(u.uBeam, t.beam);
       gl.uniform1f(u.uTexOn, t.tex ? 1 : 0);
       if (t.tex && t.tex !== lastTex) { gl.bindTexture(gl.TEXTURE_2D, t.tex); lastTex = t.tex; }
     }
     gl.uniform1f(u.uWave, wave);
     setModel(u, m); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0);
   };
-  opaque.forEach(one);
+  const floor = quality > 1.5 && opaque.find(d => d[2].floor); /* reflections are dropped on slow phones */
+  if (floor) {
+    gl.depthMask(false); one(floor); gl.depthMask(true);
+    const mirrored = opaque.filter(d => d[4] && d !== floor);
+    gl.uniform1f(u.uMir, -1);
+    gl.colorMask(false, false, false, false); mirrored.forEach(one); gl.colorMask(true, true, true, true);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); mirrored.forEach(one);
+    gl.disable(gl.BLEND); gl.depthFunc(gl.LESS); gl.uniform1f(u.uMir, 1);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.colorMask(false, false, false, false); one(floor); gl.colorMask(true, true, true, true);
+    for (const d of opaque) if (d !== floor) one(d);
+  } else opaque.forEach(one);
   gl.enable(gl.BLEND); gl.depthMask(false);
   for (const d of blend) { gl.blendFunc(gl.SRC_ALPHA, d[2].add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); one(d); }
   gl.depthMask(true); gl.bindVertexArray(null);
@@ -1091,7 +1125,7 @@ function arenaAssets(idx) {
     });
   }));
   o.boards = upload(wallRaw(-3.2, 3.2, 0, .6, 4.2));
-  o.sideBoards = upload(wallRaw(-2.6, 2.6, 0, .55, 0));
+  o.sideBoards = upload(wallRaw(-3.8, 3.8, 0, .55, 0));
   o.banner = upload(wallRaw(-2.6, 2.6, 2.55, 3.15, 7.9));
   o.bannerTex = texture(canvasOf(1024, 120, (g, w, h) => {
     g.fillStyle = '#05091c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#35d3ff'; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, h - 10);
@@ -1118,8 +1152,8 @@ function arenaAssets(idx) {
   }
   for (const sx of [-1, 1]) for (let row = 0; row < 4; row++) {
     const x = sx * (3.0 + row * .5), y = .1 + row * .3;
-    bake(batch, low.box, at(x + sx * .18, y / 2, 1.6, .5, y + .02, 5.4), mul(wall, row % 2 ? .9 : 1.2));
-    for (let z = -.8 + (row % 2) * .2; z < 4.2; z += .48) if (r() < .9) person(x, y, z, [-sx, 0, 0]);
+    bake(batch, low.box, at(x + sx * .18, y / 2, .4, .5, y + .02, 7.8), mul(wall, row % 2 ? .9 : 1.2));
+    for (let z = -3.2 + (row % 2) * .2; z < 4.2; z += .48) if (r() < .9) person(x, y, z, [-sx, 0, 0]);
   }
   o.crowd = upload(batch);
   return arenaCache[idx] = o;
@@ -1130,13 +1164,15 @@ const unit = { floorBig: upload(planeRaw(-14, 14, -8, 12, -.004)), back: upload(
 function drawArena(idx, excite, sign) {
   const A = ARENAS[idx], o = arenaAssets(idx);
   draw(unit.floorBig, at(0, 0, 0), M('#0b1026', .05, 10, { cast: false }));
-  draw(o.floor, at(0, 0, 0), M('#ffffff', .22, 36, { tex: o.floorTex, cast: false }));
+  draw(o.floor, at(0, 0, 0), M('#ffffff', .34, 48, { tex: o.floorTex, cast: false, floor: 1 }));
+  reflOn = true;
   draw(o.boards, at(0, 0, 0), M('#ffffff', .25, 30, { tex: o.boardTex, emis: .25 }));
+  reflOn = false;
   draw(GEO.box, at(0, .3, 4.24, 6.45, .62, .05), M('#070b18', .2, 20));
   draw(GEO.box, at(0, .625, 4.22, 6.45, .03, .09), M('#c9d6ff', .5, 40));
   for (const sx of [-1, 1]) {
-    draw(o.sideBoards, mat([0, 0, -sx], UP, [sx, 0, 0], [sx * 2.68, 0, 1.6]), M('#ffffff', .25, 30, { tex: o.boardTex, emis: .2 }));
-    draw(GEO.box, at(sx * 2.72, .275, 1.6, .05, .56, 5.2), M('#070b18', .2, 20));
+    draw(o.sideBoards, mat([0, 0, -sx], UP, [sx, 0, 0], [sx * 2.68, 0, .4]), M('#ffffff', .25, 30, { tex: o.boardTex, emis: .2 }));
+    draw(GEO.box, at(sx * 2.72, .275, .4, .05, .56, 7.6), M('#070b18', .2, 20));
   }
   draw(o.crowd, at(0, 0, 0), M('#8587a6', .04, 8, { vc: 1, cast: false }), excite);
   draw(unit.back, at(0, 0, 0), M(A.wall, .02, 8, { cast: false }));
@@ -1147,6 +1183,44 @@ function drawArena(idx, excite, sign) {
     draw(GEO.box, at(x, y, z, .36, .1, .12), M('#fffbe8', 0, 8, { unlit: 1, cast: false }));
     draw(unit.sprite, frameAt([x, y, z - .1], cam.r, cam.u, cam.f, .5, .5, 1), glow);
   }
+  /* spotlight beams */
+  const now = performance.now() / 1000;
+  if (!unit.beam) unit.beam = upload(cylRaw(.1, 24, false));
+  const beamTex = cachedTex('beam', () => canvasOf(4, 128, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }));
+  const beam = (top, foot, r, color, a) => draw(unit.beam, bone(foot, top, r), M(color, 0, 8, { tex: beamTex, unlit: 1, add: true, a, cast: false, beam: 1 }));
+  for (const sx of [-1, 1]) {
+    const sway = Math.sin(now * .5 + sx) * .35;
+    beam([sx * 2.5, 3.5, 4.4], [sx * .8 + sway, 0, 2.3], .7, sx < 0 ? '#5fd4ff' : '#ffb45a', .2);
+    beam([sx * 2.1, 3.1, 7.2], [sx * 1.2 - sway, .3, 5], .8, '#dfe8ff', .16);
+  }
+  /* cameras flashing in the stands */
+  const flash = M('#ffffff', 0, 8, { tex: halo(), unlit: 1, add: true, a: .9, cast: false });
+  for (let i = 0; i < 6; i++) {
+    const t = now * (.7 + i * .09) + i * .37;
+    if (t % 1 > (excite > .01 ? .2 : .06)) continue;
+    const r = seeded(1000 + Math.floor(t) * 31 + i * 977); r(); r(); r();
+    const row = Math.floor(r() * 7), x = (r() - .5) * 7;
+    draw(unit.sprite, frameAt([x, .85 + row * .3, 4.5 + row * .5], cam.r, cam.u, cam.f, .14, .14, 1), flash);
+  }
+}
+/* courtside flip scoreboard */
+function drawScoreStand() {
+  const x = -1.14, z = .12, metal = M('#1a1e2c', .7, 50);
+  draw(GEO.cyl, at(x, 0, z, .03, .56, .03), metal);
+  draw(GEO.cyl, at(x, 0, z, .17, .025, .17), metal);
+  draw(GEO.box, at(x, .68, z, .4, .25, .05), M('#0b1026', .5, 40));
+  if (!unit.digit) unit.digit = upload(wallRaw(-.085, .085, -.1, .1, 0));
+  [['#1785e8', G.demo ? 0 : G.score[0]], ['#d4223a', G.demo ? 0 : G.score[1]]].forEach(([color, n], i) => {
+    const tex = cachedTex(`d|${color}|${n}`, () => canvasOf(128, 150, (g, w, h) => {
+      g.fillStyle = color; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `italic 800 104px ${FONT}`; g.fillText(String(n), w / 2, h / 2 + 6, w - 12);
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, h / 2 - 1, w, 3);
+    }));
+    draw(unit.digit, at(x + (i ? .095 : -.095), .68, z - .028), M('#ffffff', 0, 8, { tex, unlit: 1, cast: false }));
+  });
 }
 unit.sprite = upload(wallRaw(-1, 1, -1, 1, 0));
 
@@ -1205,7 +1279,7 @@ function buildLocker() {
 }
 function drawLocker(sign) {
   const o = lockerAssets || (lockerAssets = buildLocker());
-  draw(o.floor, at(0, 0, 0), M('#ffffff', .4, 50, { tex: o.tileTex, cast: false, pool: 0 }));
+  draw(o.floor, at(0, 0, 0), M('#ffffff', .4, 50, { tex: o.tileTex, cast: false, pool: 0, floor: 1 }));
   draw(o.wall, at(0, 0, 0), M('#ffffff', .1, 12, { tex: o.wallTex, cast: false, pool: 0 }));
   if (sign) draw(o.sign, at(0, 0, 0), M('#ffffff', 0, 8, { tex: o.signTex, unlit: 1, cast: false }));
   const body = M('#16306e', .4, 40, { pool: 0 }), door = M('#ffffff', .5, 50, { tex: o.doorTex, pool: 0 });
@@ -1277,6 +1351,7 @@ const sfx = {
   win() { tone(660, 660, .1, 'square', .09); tone(990, 990, .18, 'square', .09, .1); noise(1.3, .22, 950, .6, .25); },
   lose() { tone(330, 300, .14, 'square', .08); tone(230, 190, .25, 'square', .08, .14); },
   ui() { tone(700, 900, .05, 'sine', .12); },
+  cine() { noise(.9, .22, 420, .8, .35); tone(120, 48, .8, 'sine', .3); },
   coin() { tone(1200, 1200, .06, 'square', .07); tone(1800, 1800, .12, 'square', .07, .06); },
   rankUp() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, .22, 'square', .08, i * .11)); noise(1.4, .2, 1200, .5, .3); }
 };
@@ -1286,7 +1361,8 @@ const G = {
   demo: true, paused: false, over: false, arena: 0, t: 0, clock: 0,
   phase: 'serve', server: 0, first: 0, score: [0, 0], lastHitter: 0, bounces: 0, serveLeg: null,
   netTouched: false, rally: 0, decided: false, wait: 0, toss: null, smashBy: -1, spinIn: 0,
-  stats: null, shake: 0, excite: 0, intro: 1, cfg: null, looks: [null, null]
+  stats: null, shake: 0, excite: 0, intro: 1, cfg: null, looks: [null, null],
+  nice: 0, cine: null, cineShot: null, cineK: 0, cineN: 0
 };
 const ball = { x: 0, y: 1, z: -1.5, vx: 0, vy: 0, vz: 0, ax: 0, g: GRAV, top: 0 };
 let trail = [], popups = [], parts = [], swipeFx = null;
@@ -1430,7 +1506,22 @@ function strike(i, from, shot) {
   else { sfx.hit(shot.pow); burst(from, '#ffffff', 5); }
   if (!G.demo) G.stats.max = Math.max(G.stats.max, G.rally);
   plan(1 - i);
+  /* every third nice shot gets a cinematic */
+  if (!G.demo && shot.nice && ++G.nice % 3 === 0) startCine(i, from);
 }
+function startCine(i, from) {
+  const n = G.cineN++;
+  const c = [from.x, Math.max(from.y, TY), from.z];
+  /* the opponent's shots only use angles that keep left and right the same way round */
+  G.cine = G.cineShot = {
+    t: 0, hitter: i, from: c, look: c.slice(), side: n % 2 ? -1 : 1,
+    type: i === 0 ? [0, 1, 2][n % 3] : [3, 0][n % 2],
+    dur: i === 0 ? 1.7 : .9, slow: i === 0 ? .32 : .07
+  };
+  parts = [];
+  sfx.cine();
+}
+function stopCine() { G.cine = G.cineShot = null; G.cineK = 0; $('hud').classList.remove('cine'); }
 function aiShot(i, c) {
   const a = P[i], o = P[1 - i], prm = aiParams(i), s = prm.s;
   const inSpeed = Math.hypot(ball.vx, ball.vz);
@@ -1449,7 +1540,8 @@ function aiShot(i, c) {
   if (weak) { T = rand(.95, 1.1); z = rand(.45, .75); top = 0; ax = 0; x *= .5; pow = .1; }
   else if (c.y > TY + prm.smashY && Math.random() < prm.smashP) { T = .45; smash = true; pow = 1; z = rand(.85, 1.1); }
   const fault = Math.random() < err ? (Math.random() < .55 ? 'net' : 'out') : null;
-  return { x, z, T, top, ax, pow, smash, fault };
+  const nice = !fault && !weak && gap <= prm.reach * .65 && (smash || Math.abs(x) > .38 || Math.abs(ax) > .8);
+  return { x, z, T, top, ax, pow, smash, fault, nice };
 }
 /* swipe -> shot */
 function shotFromSwipe(sw, c, quality, gap) {
@@ -1490,6 +1582,7 @@ function playerHit() {
   if (gap > .12) popup('UZAK!', at2.x, at2.y, '#ff9a1f', 30);
   else if (shot.smash) popup('SMAÇ!', at2.x, at2.y, '#ffd21f', 42);
   else popup({ perfect: 'MÜKEMMEL', good: 'İYİ', early: 'ERKEN', late: 'GEÇ' }[q], at2.x, at2.y, q === 'perfect' ? '#ffd21f' : q === 'good' ? '#ffffff' : '#ff9a1f', q === 'perfect' ? 34 : 28);
+  shot.nice = !shot.fault && gap <= .12 && (q === 'perfect' || (shot.smash && q === 'good'));
   if (q === 'perfect') G.stats.perfect++;
   if (shot.smash) G.stats.smash++;
   G.spinIn = shot.ax + shot.top;
@@ -1640,6 +1733,27 @@ function preset(name, time) {
   if (name === 'room') return { eye: [0, 1.3, -3.3], tgt: [0, .94, 0], F: Math.min(W * 1.62, H * .74), cy: H * .295 };
   return { eye: [0, 1.6, -2.25], tgt: [0, 1.45, 0], F: Math.min(W * 1.7, H * .8), cy: H * .25 };
 }
+function cinePose() {
+  const s = G.cineShot, p = clamp(s.t / s.dur, 0, 1), W = cam.W, H = cam.H;
+  const end = s.hitter ? 1 : -1, b = s.look, c = s.from;
+  let eye, tgt;
+  if (s.type === 0) { /* courtside tracking */
+    eye = [s.side * 2.4, 2.05 + .2 * p, lerp(c[2] * .75, b[2] * .3, p)];
+    tgt = mix3(c, b, clamp(p * 1.8, 0, 1));
+  } else if (s.type === 1) { /* orbit around the hitter */
+    const a = s.side * (1.25 - .7 * p);
+    eye = [c[0] + Math.sin(a) * 2, 1.35 + .35 * p, c[2] + end * Math.cos(a) * 1.6];
+    tgt = mix3(c, b, .2 + .6 * p);
+  } else if (s.type === 2) { /* ride behind the ball */
+    eye = [b[0] + s.side * (1.05 - .35 * p), b[1] + .6, b[2] + end * 1.5];
+    tgt = [b[0] * .7, b[1] - .05, b[2] - end * .35];
+  } else { /* low shot of the opponent from across the net */
+    eye = [s.side * (1.55 - .5 * p), 1.22 + .12 * p, -.35 + .45 * p];
+    tgt = mix3(c, b, .35);
+  }
+  eye = [clamp(eye[0], -2.45, 2.45), Math.max(1.05, eye[1]), clamp(eye[2], -3.3, 3.5)];
+  return { eye, tgt, F: Math.min(W * 1.25, H * .64), cy: H * .47 };
+}
 function updateCamera(dt, time) {
   let name = VIEW === 'room' ? 'room' : VIEW === 'profile' ? 'profile' : G.demo ? 'lobby' : 'game';
   let want = preset(name, time);
@@ -1648,6 +1762,13 @@ function updateCamera(dt, time) {
     const k = G.intro * G.intro * (3 - 2 * G.intro), from = preset('intro', time);
     want = { eye: mix3(from.eye, want.eye, k), tgt: mix3(from.tgt, want.tgt, k), F: lerp(from.F, want.F, k), cy: lerp(from.cy, want.cy, k) };
     camNow = Object.assign({ name }, want);
+  }
+  G.cineK += ((G.cine ? 1 : 0) - G.cineK) * (1 - Math.exp(-dt * (G.cine ? 9 : 13)));
+  if (!G.cine && G.cineK < .004) G.cineK = 0;
+  if (name === 'game' && G.cineShot && G.cineK > 0) {
+    G.cineShot.look = mix3(G.cineShot.look, [ball.x, ball.y, ball.z], 1 - Math.exp(-dt * 10));
+    const k = G.cineK * G.cineK * (3 - 2 * G.cineK), c = cinePose();
+    want = { eye: mix3(want.eye, c.eye, k), tgt: mix3(want.tgt, c.tgt, k), F: lerp(want.F, c.F, k), cy: lerp(want.cy, c.cy, k) };
   }
   const scene = VIEW === 'arena' ? 'a' : 'r';
   if (!camNow || camNow.scene !== scene || (camNow.name !== name && name === 'game')) camNow = Object.assign({ name, scene }, want);
@@ -1715,6 +1836,10 @@ function drawBall() {
   if (!unit.blob) unit.blob = upload(planeRaw(-1, 1, -1, 1));
   const br = r * (2.2 + hgt * 1.4);
   draw(unit.blob, at(ball.x, gy, ball.z, br, 1, br), M('#000000', 0, 8, { tex: halo(), unlit: 1, a: Math.round(clamp(.85 - hgt * .5, .3, .85) * 10) / 10, cast: false }));
+  if (onT && ball.y > TY) {
+    const k = (cam.eye[1] - TY) / (cam.eye[1] - (2 * TY - ball.y)), rx = lerp(cam.eye[0], ball.x, k), rz = lerp(cam.eye[2], ball.z, k);
+    if (Math.abs(rx) < HW && Math.abs(rz) < HL) draw(unit.blob, at(rx, TY + .005, rz, r * 2, 1, r * 2), M('#ffb02e', 0, 8, { tex: halo(), unlit: 1, add: true, a: .55, cast: false }));
+  }
   draw(GEO.ball, at(ball.x, ball.y, ball.z, r, r, r), M('#ffa21f', .55, 40, { emis: .75, cast: false, pool: 0 }));
   draw(unit.sprite, frameAt([ball.x, ball.y, ball.z], cam.r, cam.u, cam.f, r * 3, r * 3, 1), M('#ffb02e', 0, 8, { tex: halo(), unlit: 1, add: true, a: .5, cast: false }));
   if (G.phase !== 'serve') {
@@ -1725,20 +1850,34 @@ function drawBall() {
     }
   }
 }
+/* shock ring where the cinematic shot was struck */
+function drawCineFlash() {
+  const c = G.cine;
+  if (!c || c.t > .55) return;
+  const q = c.t / .55, a = Math.ceil((1 - q) * 6) / 8, r = .08 + q * .42, col = c.hitter ? '#ff6a7a' : '#4fe4ff';
+  draw(GEO.torus, mat(mul(cam.r, r), mul(cam.u, r), mul(cam.f, r * .25), c.from), M(col, 0, 8, { unlit: 1, add: true, a, cast: false }));
+  draw(unit.sprite, frameAt(c.from, cam.r, cam.u, cam.f, r, r, 1), M('#ffe9a8', 0, 8, { tex: halo(), unlit: 1, add: true, a, cast: false }));
+}
 function renderScene(time) {
   begin();
   if (VIEW === 'arena') {
     setLight([0, .5, .35], 4.5);
     drawArena(G.arena, G.excite * .09, false);
+    reflOn = true;
     drawBall();
     drawTable(G.arena);
+    drawScoreStand();
     drawHuman(matchPose(P[1]));
     drawHuman(matchPose(P[0]));
+    reflOn = false;
+    drawCineFlash();
     flush(rgb('#05081a'), [0, 0, 0], time);
   } else {
     setLight([0, .9, .3], 2.2);
+    reflOn = true;
     drawLocker(VIEW === 'room');
     drawHuman(roomPose(time));
+    reflOn = false;
     flush(rgb('#0a1230'), [0, 0, 0], time);
   }
 }
@@ -1759,7 +1898,15 @@ function drawOverlay(dt) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (VIEW !== 'arena' || G.demo) return;
-  drawTiming();
+  if (G.cineK > .01 && G.cineShot) {
+    const h = cam.H * .095 * G.cineK;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cam.W, h); ctx.fillRect(0, cam.H - h, cam.W, h);
+    ctx.globalAlpha = G.cineK; ctx.fillStyle = '#ffd21f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `italic 800 22px ${FONT}`;
+    ctx.fillText('★ SİNEMATİK · ' + (G.cineShot.hitter ? G.cfg.npc.name : save.name).toLocaleUpperCase('tr') + ' ★', cam.W / 2, cam.H - h / 2, cam.W - 30);
+    ctx.globalAlpha = 1;
+  }
+  if (!G.cine) drawTiming();
   for (const p of parts) {
     p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt;
     if (p.life > 0) { ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * .7, 0, 6.29); ctx.fill(); }
@@ -1816,16 +1963,23 @@ function frame(now) {
       const left = c.t - G.t;
       if (left < .38 && left > -.1) speed = clamp(.62 + G.cfg.skill * .3, .62, .92);
     }
+    const cn = G.cine;
+    if (cn) {
+      cn.t += dt;
+      if (cn.t >= cn.dur || G.phase === 'serve' || (!G.decided && G.lastHitter !== cn.hitter)) G.cine = null;
+      else speed = cn.slow;
+    } else if (G.cineK > .2) speed = Math.min(speed, .4);
     acc += dt * speed;
     while (acc >= STEP && !G.over) { tick(); acc -= STEP; }
     moveActors(dt * speed);
-    trail.push([ball.x, ball.y, ball.z]); if (trail.length > 9) trail.shift();
+    trail.push([ball.x, ball.y, ball.z]); while (trail.length > (G.cine ? 22 : 9)) trail.shift();
   } else if (G.over) { for (const a of P) a.swing = 1; G.t += dt; }
   G.excite = Math.max(0, G.excite - dt * .6);
   roomCheer = Math.max(0, roomCheer - dt * 1.3);
   updateCamera(G.paused ? 0 : dt, now / 1000);
   renderScene(now / 1000);
   drawOverlay(G.paused ? 0 : dt);
+  $('hud').classList.toggle('cine', G.cineK > .35);
   const s = Math.round(P[0].stam) + ',' + Math.round(P[1].stam);
   if (s !== stamShown) {
     stamShown = s;
@@ -1841,6 +1995,7 @@ cv.addEventListener('pointerdown', e => {
   if (touch || G.paused) return;
   if (VIEW === 'arena' && (G.demo || G.over)) return;
   e.preventDefault();
+  if (VIEW === 'arena') G.cine = null; /* a touch skips the cinematic */
   touch = { id: e.pointerId, pts: [at2d(e)] };
   if (VIEW === 'arena') swipeFx = { pts: touch.pts, fade: 1, done: false };
   try { cv.setPointerCapture(e.pointerId); } catch (err) { }
@@ -1903,7 +2058,7 @@ function updateHud() {
 function setupMatch(cfg) {
   G.cfg = cfg; G.demo = false; G.paused = false; G.over = false; G.arena = cfg.arena; G.score = [0, 0];
   G.first = Math.random() < .5 ? 0 : 1; G.server = G.first; G.stats = { max: 0, perfect: 0, smash: 0, aces: 0 };
-  G.intro = 0; G.excite = 0;
+  G.intro = 0; G.excite = 0; G.nice = 0; G.cineN = 0; stopCine();
   G.looks = [myLook(), npcLook(cfg.npc)];
   popups = []; parts = []; touch = null; swipeFx = null; VIEW = 'arena';
   P[0].side = save.hand === 'sol' ? -1 : 1;
@@ -1914,7 +2069,7 @@ function setupDemo(arena) {
   const npc = pick(NPCS);
   G.cfg = { mode: 'demo', arena, npc, skill: .5, target: 7, oppRating: 900 };
   G.demo = true; G.paused = false; G.over = false; G.arena = arena; G.server = 0; G.intro = 1;
-  G.looks = [myLook(), npcLook(npc)];
+  G.looks = [myLook(), npcLook(npc)]; stopCine();
   popups = []; parts = []; swipeFx = null; touch = null;
   P[0].side = save.hand === 'sol' ? -1 : 1;
   for (const p of P) { p.stam = 100; p.x = 0; }
@@ -1927,9 +2082,9 @@ let TAB = 'play', CAT = 'shirt', timers = [];
 
 const skillFor = r => clamp(.05 + r / 2400 * .92, .04, 1);
 const arenaFor = r => [0, 0, 1, 1, 2, 2, 3, 4, 4][clamp(Math.floor(r / 300), 0, 8)];
-const myRating = () => save.ranked.placed >= 5 ? save.ranked.rating : null;
+const myRating = () => save.ranked.rating;
 
-function modal(html) { $('box').innerHTML = html; $('modal').hidden = !html; $('box').scrollTop = 0; }
+function modal(html) { $('modal').classList.remove('high'); $('box').innerHTML = html; $('modal').hidden = !html; $('box').scrollTop = 0; }
 function on(id, fn) { const el = $(id); if (el) el.addEventListener('click', () => { unlockAudio(); sfx.ui(); fn(); }); }
 function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
 function cancelTimers() { timers.forEach(clearTimeout); timers = []; }
@@ -1947,9 +2102,9 @@ function refresh() {
   $('rkBadge').innerHTML = badge(r, 78);
   $('rkName').textContent = k.name;
   $('rkName').style.color = k.tier >= 0 ? TIERS[k.tier].c : '';
-  $('rkBar').style.width = (r == null ? rk.placed * 20 : k.tier === 8 ? 100 : k.rr) + '%';
-  $('rkSub').textContent = r == null ? `Yerleştirme maçları: ${rk.placed}/5` : `${k.rr} RR${rk.streak >= 3 ? ' · ' + rk.streak + ' maçlık seri' : ''}`;
-  $('goRankSub').textContent = r == null ? '5 maç sonunda rütben belli olur' : 'Seviyene yakın rakip · 7 sayı';
+  $('rkBar').style.width = (r == null ? rk.placed / PLACE * 100 : k.tier === 8 ? 100 : k.rr) + '%';
+  $('rkSub').textContent = r == null ? `Yerleştirme maçı: ${rk.placed}/${PLACE}` : `${k.rr} RR${rk.streak >= 3 ? ' · ' + rk.streak + ' maçlık seri' : ''}`;
+  $('goRankSub').textContent = r == null ? PLACE + ' maç sonunda rütben belli olur' : 'Seviyene yakın rakip · 7 sayı';
   /* tournament card */
   document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.t === save.target));
   document.querySelectorAll('.arena').forEach((el, i) => el.classList.toggle('sel', i === save.arena));
@@ -2048,6 +2203,7 @@ function pickItem(it) {
 function buildUpgrades() {
   const p = $('p-up');
   p.innerHTML = '<h2 class="disp">Yetenekler</h2>';
+  if (SKILLS.every(s => save.up[s.k] >= 10)) p.innerHTML += `<div class="item radiant">${badge(2400, 56)}<div class="info"><div class="t disp">Radyant geliştirme</div><div class="d">Bütün yetenekler son seviyede.</div></div></div>`;
   SKILLS.forEach(s => {
     const lv = save.up[s.k], bonus = racket().b[s.k] || 0, cost = COSTS[lv];
     const d = document.createElement('div'); d.className = 'item';
@@ -2084,6 +2240,33 @@ function buildProfile() {
   p.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { unlockAudio(); sfx.ui(); save[b.dataset.k] = b.dataset.v; persist(); buildProfile(); }));
   $('nameIn').addEventListener('change', e => { save.name = e.target.value.trim().slice(0, 12) || 'Oyuncu'; persist(); buildProfile(); });
   $('numIn').addEventListener('change', e => { save.num = clamp(Math.round(+e.target.value) || 10, 1, 99); persist(); buildProfile(); });
+}
+
+/* ---------- codes ---------- */
+const plainCode = s => s.toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/\s+/g, '');
+function unlockAll() {
+  save.owned = ITEMS.filter(i => i.unlock).map(i => i.id);
+  save.seenItems = ITEMS.map(i => i.id);
+  for (const s of SKILLS) save.up[s.k] = 10;
+  save.coins = 999999; save.trophies = Math.max(save.trophies, 999); save.level = Math.max(save.level, 99);
+  const rating = Math.max(save.ranked.rating || 0, 2500);
+  Object.assign(save.ranked, { rating, est: rating, placed: PLACE, peak: 8 });
+  save.racket = 'radyant'; save.wear.hat = 'h_tac';
+  persist();
+}
+function openCode() {
+  modal(`<h2 class="disp">Kod gir</h2><input id="codeIn" class="codein" type="text" maxlength="20" placeholder="KODU YAZ" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Kod"><p id="codeMsg" aria-live="polite"></p><button class="cta disp" id="codeOk">Onayla</button><button class="ghost" id="codeNo">Kapat</button>`);
+  $('modal').classList.add('high'); /* stays above the phone keyboard */
+  const send = () => {
+    if (plainCode($('codeIn').value) !== 'HILE123') { $('codeMsg').textContent = 'Bu kod geçersiz'; return; }
+    $('codeIn').blur(); unlockAll(); toLobby(); sfx.rankUp();
+    modal(`<div>${badge(2500, 110)}</div><h2 class="disp">Radyant oldun!</h2><p>Bütün eşyalar ve raketler açıldı, tüm yetenekler 10. seviye, bütün arenalar açık ve 999999 altın senin. Radyant raketi ile tacı üzerine takıldı.</p><button class="cta disp" id="ok">Harika</button>`);
+    on('ok', () => modal(''));
+  };
+  on('codeOk', send);
+  on('codeNo', () => modal(''));
+  $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') { unlockAudio(); send(); } });
+  $('codeIn').focus();
 }
 
 /* ---------- tabs ---------- */
@@ -2150,11 +2333,11 @@ function startTour() {
 function applyRanked(won) {
   const rk = save.ranked, margin = Math.abs(G.score[0] - G.score[1]), opp = G.cfg.oppRating;
   const out = { before: myRating(), delta: null, placing: false };
-  if (rk.placed < 5) {
-    const step = [290, 240, 200, 160, 130][rk.placed];
+  if (rk.rating == null) {
+    const step = [290, 240, 200, 160, 130][rk.placed] || 130;
     rk.est = clamp(rk.est + (won ? step : -step * .8), 0, 1500);
     rk.placed++; out.placing = true;
-    if (rk.placed >= 5) rk.rating = Math.round(rk.est);
+    if (rk.placed >= PLACE) rk.rating = Math.round(rk.est);
   } else {
     const r = rk.rating, diff = (opp - r) / 20;
     let d = won ? Math.round(clamp(20 + diff + margin * .7 + (rk.streak >= 2 ? 3 : 0), 10, 35)) : -Math.round(clamp(17 - diff + margin * .7, 8, 30));
@@ -2199,7 +2382,7 @@ function onMatchEnd(won) {
   let rankHtml = '';
   if (rr) {
     const b = rankOf(rr.before), a = rankOf(rr.after);
-    if (rr.after == null) rankHtml = `<div class="rankres">${badge(null, 90)}<div class="disp">Yerleştirme ${save.ranked.placed}/5</div><div class="bar"><i style="width:${save.ranked.placed * 20}%"></i></div></div>`;
+    if (rr.after == null) rankHtml = `<div class="rankres">${badge(null, 90)}<div class="disp">Yerleştirme ${save.ranked.placed}/${PLACE}</div><div class="bar"><i style="width:${save.ranked.placed / PLACE * 100}%"></i></div></div>`;
     else {
       const up = rr.before == null || Math.floor(rr.after / 100) > Math.floor(rr.before / 100), down = rr.before != null && Math.floor(rr.after / 100) < Math.floor(rr.before / 100);
       const from = rr.before == null || up ? 0 : down ? 100 : b.rr;
@@ -2250,6 +2433,7 @@ on('goRank', searchRanked);
 on('go', startTour);
 on('pause', pauseGame);
 on('meChip', () => showTab('me'));
+on('codeBtn', openCode);
 on('help', () => { modal(`<h2 class="disp">Nasıl oynanır</h2>${HOW}<button class="cta disp" id="ok">Tamam</button>`); on('ok', () => modal('')); });
 $('snd').addEventListener('click', () => { save.sound = !save.sound; persist(); unlockAudio(); sfx.ui(); refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); last = 0; });
